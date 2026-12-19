@@ -443,8 +443,8 @@ fun PhoneFinderMap(
                     remoteLatitude!!, remoteLongitude!!
                 )
                 val center = LatLng(
-                    (localLatitude + remoteLatitude) / 2.0,
-                    (localLongitude + remoteLongitude) / 2.0
+                    (localLatitude!! + remoteLatitude!!) / 2.0,
+                    (localLongitude!! + remoteLongitude!!) / 2.0
                 )
                 val zoom = when {
                     separation > 20_000 -> 7.0
