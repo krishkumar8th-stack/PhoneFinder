@@ -653,6 +653,7 @@ fun PhoneFinderApp() {
                     }
 
                     DevicesScreen(
+                        modifier = Modifier.weight(1f),
                         isDark = isDark,
                         onRemoteLocationReceived = { lat, lon ->
                             remoteLatitude = lat
