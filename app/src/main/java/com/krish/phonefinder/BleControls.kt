@@ -951,5 +951,4 @@ fun BleControls(
             }
         }
     }
-    }
 }
