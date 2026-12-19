@@ -1,0 +1,632 @@
+package com.krish.phonefinder
+
+import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.Marker
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+private data class PlaceResult(
+    val name: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+private suspend fun searchPhotonPlaces(
+    query: String
+): List<PlaceResult> = withContext(Dispatchers.IO) {
+
+    val encodedQuery = URLEncoder.encode(query, "UTF-8")
+    val url = URL(
+        "https://photon.komoot.io/api/?q=$encodedQuery&limit=8&lang=en"
+    )
+
+    val connection = url.openConnection() as HttpURLConnection
+
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 10000
+        connection.readTimeout = 10000
+        connection.setRequestProperty("User-Agent", "PhoneFinder/1.0")
+
+        if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+            throw Exception("Search server unavailable")
+        }
+
+        val response = connection.inputStream
+            .bufferedReader()
+            .use { it.readText() }
+
+        val json = JSONObject(response)
+        val features = json.optJSONArray("features")
+            ?: return@withContext emptyList()
+
+        val results = mutableListOf<PlaceResult>()
+
+        for (i in 0 until features.length()) {
+            val feature = features.optJSONObject(i) ?: continue
+            val properties = feature.optJSONObject("properties") ?: continue
+            val geometry = feature.optJSONObject("geometry") ?: continue
+            val coordinates = geometry.optJSONArray("coordinates") ?: continue
+
+            if (coordinates.length() < 2) continue
+
+            val longitude = coordinates.optDouble(0, Double.NaN)
+            val latitude = coordinates.optDouble(1, Double.NaN)
+
+            if (!latitude.isFinite() || !longitude.isFinite()) continue
+
+            val name = properties.optString("name")
+                .takeIf { it.isNotBlank() }
+                ?: properties.optString("street")
+                    .takeIf { it.isNotBlank() }
+                ?: properties.optString("city")
+                    .takeIf { it.isNotBlank() }
+                ?: continue
+
+            val addressParts = listOf(
+                properties.optString("housenumber"),
+                properties.optString("street"),
+                properties.optString("city"),
+                properties.optString("district"),
+                properties.optString("state"),
+                properties.optString("country")
+            ).filter { it.isNotBlank() }.distinct()
+
+            results.add(
+                PlaceResult(
+                    name = name,
+                    address = addressParts.joinToString(", "),
+                    latitude = latitude,
+                    longitude = longitude
+                )
+            )
+        }
+
+        results
+
+    } finally {
+        connection.disconnect()
+    }
+}
+
+@Composable
+fun PhoneFinderMap(
+    localLatitude: Double?,
+    localLongitude: Double?,
+    remoteLatitude: Double?,
+    remoteLongitude: Double?,
+    isTracking: Boolean,
+    isDark: Boolean,
+    isPreview: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context).also { it.onCreate(null) }
+    }
+
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var styleLoaded by remember { mutableStateOf(false) }
+
+    var localMarker by remember { mutableStateOf<Marker?>(null) }
+    var remoteMarker by remember { mutableStateOf<Marker?>(null) }
+    var searchMarker by remember { mutableStateOf<Marker?>(null) }
+
+    var cameraInitialized by remember { mutableStateOf(false) }
+
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<PlaceResult>>(emptyList()) }
+    var searchLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var selectedPlace by remember { mutableStateOf<String?>(null) }
+
+    val searchCardColor = if (isDark) {
+        Color(0xFF182438)
+    } else {
+        Color.White
+    }
+
+    val searchTextColor = if (isDark) {
+        Color.White
+    } else {
+        Color(0xFF172033)
+    }
+
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        if (lifecycleOwner.lifecycle.currentState
+                .isAtLeast(Lifecycle.State.STARTED)) {
+            mapView.onStart()
+        }
+
+        if (lifecycleOwner.lifecycle.currentState
+                .isAtLeast(Lifecycle.State.RESUMED)) {
+            mapView.onResume()
+        }
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
+            mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+
+    fun performSearch() {
+        if (searchQuery.isBlank()) {
+            searchError = "Enter a shop, road or area name"
+            return
+        }
+
+        searchLoading = true
+        searchError = null
+        searchResults = emptyList()
+
+        scope.launch {
+            try {
+                searchResults = searchPhotonPlaces(searchQuery.trim())
+
+                if (searchResults.isEmpty()) {
+                    searchError = "No places found. Try another name."
+                }
+            } catch (e: Exception) {
+                searchError = "Search failed. Check your internet connection."
+                Log.e("PhoneFinderSearch", "Search failed", e)
+            } finally {
+                searchLoading = false
+            }
+        }
+    }
+
+    Box(modifier = modifier) {
+
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { mapView },
+            update = { view ->
+                view.getMapAsync { mapLibreMap ->
+                    if (map == null) {
+                        map = mapLibreMap
+
+                        mapLibreMap.setStyle(
+                            "https://tiles.openfreemap.org/styles/liberty"
+                        ) {
+                            styleLoaded = true
+                        }
+                    }
+                }
+            }
+        )
+
+        LaunchedEffect(
+            map,
+            styleLoaded,
+            localLatitude,
+            localLongitude,
+            remoteLatitude,
+            remoteLongitude,
+            isTracking
+        ) {
+            val currentMap = map ?: return@LaunchedEffect
+            if (!styleLoaded) return@LaunchedEffect
+
+            if (localLatitude != null && localLongitude != null) {
+                val position = LatLng(localLatitude, localLongitude)
+
+                if (localMarker == null) {
+                    localMarker = currentMap.addMarker(
+                        MarkerOptions()
+                            .position(position)
+                            .title("My Phone")
+                            .snippet("This device")
+                    )
+                } else {
+                    localMarker?.position = position
+                }
+            }
+
+            if (remoteLatitude != null && remoteLongitude != null) {
+                val position = LatLng(remoteLatitude, remoteLongitude)
+
+                if (remoteMarker == null) {
+                    remoteMarker = currentMap.addMarker(
+                        MarkerOptions()
+                            .position(position)
+                            .title("Connected Phone")
+                            .snippet("Location received through BLE")
+                    )
+                } else {
+                    remoteMarker?.position = position
+                }
+            }
+
+            currentMap.setOnMarkerClickListener { clickedMarker ->
+                currentMap.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(
+                        clickedMarker.position,
+                        17.0
+                    ),
+                    700
+                )
+                true
+            }
+
+            if (!cameraInitialized) {
+                val target = when {
+                    localLatitude != null && localLongitude != null ->
+                        LatLng(localLatitude, localLongitude)
+
+                    remoteLatitude != null && remoteLongitude != null ->
+                        LatLng(remoteLatitude, remoteLongitude)
+
+                    else -> null
+                }
+
+                if (target != null) {
+                    currentMap.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(target, 17.0),
+                        800
+                    )
+                    cameraInitialized = true
+                }
+            }
+
+            if (
+                isTracking &&
+                localLatitude != null &&
+                localLongitude != null
+            ) {
+                currentMap.animateCamera(
+                    CameraUpdateFactory.newLatLng(
+                        LatLng(localLatitude, localLongitude)
+                    ),
+                    800
+                )
+            }
+        }
+
+        // FULL MAP UI: Hidden in Home preview
+
+        if (!isPreview) {
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            searchCardColor,
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = {
+                            Text(
+                                "Search shop, road or area",
+                                fontSize = 13.sp
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Search
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { performSearch() }
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = searchTextColor,
+                            unfocusedTextColor = searchTextColor,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            cursorColor = Color(0xFF287BFF)
+                        )
+                    )
+
+                    TextButton(onClick = { performSearch() }) {
+                        Text(
+                            "Search",
+                            color = Color(0xFF287BFF),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (searchLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                    )
+                }
+
+                searchError?.let { error ->
+                    Text(
+                        error,
+                        color = Color(0xFFE57373),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .background(
+                                searchCardColor,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(10.dp)
+                    )
+                }
+
+                if (searchResults.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .heightIn(max = 250.dp)
+                            .background(
+                                searchCardColor,
+                                RoundedCornerShape(14.dp)
+                            )
+                    ) {
+                        items(searchResults) { place ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val position = LatLng(
+                                            place.latitude,
+                                            place.longitude
+                                        )
+
+                                        map?.let { currentMap ->
+                                            searchMarker?.let {
+                                                currentMap.removeMarker(it)
+                                            }
+
+                                            searchMarker = currentMap.addMarker(
+                                                MarkerOptions()
+                                                    .position(position)
+                                                    .title(place.name)
+                                                    .snippet(place.address)
+                                            )
+
+                                            currentMap.animateCamera(
+                                                CameraUpdateFactory.newLatLngZoom(
+                                                    position,
+                                                    17.0
+                                                ),
+                                                900
+                                            )
+                                        }
+
+                                        selectedPlace = place.name
+                                        searchResults = emptyList()
+                                        searchError = null
+                                    }
+                                    .padding(13.dp)
+                            ) {
+                                Text(
+                                    place.name,
+                                    color = searchTextColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+
+                                if (place.address.isNotBlank()) {
+                                    Text(
+                                        place.address,
+                                        color = if (isDark) {
+                                            Color(0xFFADB9CA)
+                                        } else {
+                                            Color(0xFF64748B)
+                                        },
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = Color.Gray.copy(alpha = 0.2f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = if (isTracking) {
+                    "● Location tracking active"
+                } else {
+                    "Map preview"
+                },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 76.dp)
+                    .background(
+                        Color.Black.copy(alpha = 0.75f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            selectedPlace?.let {
+                Text(
+                    "Selected: $it",
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 55.dp)
+                        .background(
+                            Color.Black.copy(alpha = 0.8f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(10.dp),
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MapControlButton("◎") {
+                    if (localLatitude != null && localLongitude != null) {
+                        map?.animateCamera(
+                            CameraUpdateFactory.newLatLngZoom(
+                                LatLng(localLatitude, localLongitude),
+                                17.0
+                            ),
+                            700
+                        )
+                    }
+                }
+
+                MapControlButton("+") {
+                    map?.animateCamera(
+                        CameraUpdateFactory.zoomIn(),
+                        250
+                    )
+                }
+
+                MapControlButton("−") {
+                    map?.animateCamera(
+                        CameraUpdateFactory.zoomOut(),
+                        250
+                    )
+                }
+
+                MapControlButton("N") {
+                    map?.animateCamera(
+                        CameraUpdateFactory.bearingTo(0.0),
+                        400
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .background(
+                        Color.Black.copy(alpha = 0.78f),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    "● My Phone",
+                    color = Color(0xFF80BFFF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    "● Connected Phone",
+                    color = Color(0xFF80E0A0),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (!styleLoaded) {
+            Text(
+                "Loading map...",
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(
+                        Color.Black.copy(alpha = 0.75f),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .padding(14.dp),
+                color = Color.White,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapControlButton(
+    label: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .background(
+                Color.White,
+                RoundedCornerShape(12.dp)
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = Color(0xFF17212B),
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}

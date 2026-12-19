@@ -1,0 +1,675 @@
+package com.krish.phonefinder
+
+import android.annotation.SuppressLint
+import android.bluetooth.*
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import java.util.ArrayDeque
+import java.util.Locale
+import java.util.UUID
+
+class BleGattManager(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    private val bluetoothManager =
+        appContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+
+    private val adapter = bluetoothManager.adapter
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    companion object {
+        val SERVICE_UUID: UUID =
+            UUID.fromString("7a1f0001-8b2c-4d3e-9f10-123456789abc")
+
+        val CHARACTERISTIC_UUID: UUID =
+            UUID.fromString("7a1f0002-8b2c-4d3e-9f10-123456789abc")
+
+        private const val TAG = "PhoneFinderGATT"
+        private const val MAX_PACKET_SIZE = 20
+        private const val MAX_QUEUE_SIZE = 30
+    }
+
+    private var gattServer: BluetoothGattServer? = null
+    private var clientGatt: BluetoothGatt? = null
+    private var remoteCharacteristic: BluetoothGattCharacteristic? = null
+
+    @Volatile
+    private var isClientConnected = false
+
+    @Volatile
+    private var isServerReady = false
+
+    private val writeQueue = ArrayDeque<ByteArray>()
+    private var writeInProgress = false
+
+    private val queueLock = Any()
+
+    var onStatusChanged: ((String) -> Unit)? = null
+    var onMessageReceived: ((String) -> Unit)? = null
+    var onLocationReceived: ((Double, Double) -> Unit)? = null
+
+    // -------------------------------------------------
+    // STATUS
+    // -------------------------------------------------
+
+    private fun updateStatus(message: String) {
+        Log.d(TAG, message)
+        mainHandler.post {
+            onStatusChanged?.invoke(message)
+        }
+    }
+
+    fun isServerReady(): Boolean = isServerReady
+
+    // -------------------------------------------------
+    // RECEIVE DATA
+    // -------------------------------------------------
+
+    private fun receiveMessage(value: ByteArray) {
+        val message = value.toString(Charsets.UTF_8).trim()
+
+        Log.d(TAG, "Received: $message")
+
+        mainHandler.post {
+            if (message.startsWith("L,")) {
+                val parts = message.split(",")
+
+                if (parts.size != 3) {
+                    updateStatus("INVALID LOCATION PACKET")
+                    return@post
+                }
+
+                val latitude = parts[1].toDoubleOrNull()
+                val longitude = parts[2].toDoubleOrNull()
+
+                if (
+                    latitude == null ||
+                    longitude == null ||
+                    !latitude.isFinite() ||
+                    !longitude.isFinite() ||
+                    latitude !in -90.0..90.0 ||
+                    longitude !in -180.0..180.0
+                ) {
+                    updateStatus("INVALID LOCATION DATA")
+                    return@post
+                }
+
+                onLocationReceived?.invoke(latitude, longitude)
+                updateStatus("LIVE LOCATION RECEIVED")
+            } else {
+                onMessageReceived?.invoke(message)
+            }
+        }
+    }
+
+    // -------------------------------------------------
+    // GATT SERVER CALLBACK
+    // -------------------------------------------------
+
+    private val serverCallback = object : BluetoothGattServerCallback() {
+
+        override fun onServiceAdded(
+            status: Int,
+            service: BluetoothGattService
+        ) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                isServerReady = true
+                updateStatus("GATT SERVER READY")
+            } else {
+                isServerReady = false
+                updateStatus("GATT SERVICE FAILED: $status")
+            }
+        }
+
+        override fun onConnectionStateChange(
+            device: BluetoothDevice,
+            status: Int,
+            newState: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                updateStatus("GATT SERVER CONNECTION ERROR: $status")
+                return
+            }
+
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED ->
+                    updateStatus("GATT SERVER: PHONE CONNECTED")
+
+                BluetoothProfile.STATE_DISCONNECTED ->
+                    updateStatus("GATT SERVER: PHONE DISCONNECTED")
+            }
+        }
+
+        override fun onCharacteristicWriteRequest(
+            device: BluetoothDevice,
+            requestId: Int,
+            characteristic: BluetoothGattCharacteristic,
+            preparedWrite: Boolean,
+            responseNeeded: Boolean,
+            offset: Int,
+            value: ByteArray
+        ) {
+            if (characteristic.uuid != CHARACTERISTIC_UUID) {
+                if (responseNeeded) {
+                    gattServer?.sendResponse(
+                        device,
+                        requestId,
+                        BluetoothGatt.GATT_FAILURE,
+                        offset,
+                        null
+                    )
+                }
+                return
+            }
+
+            if (preparedWrite || offset != 0) {
+                if (responseNeeded) {
+                    gattServer?.sendResponse(
+                        device,
+                        requestId,
+                        BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED,
+                        offset,
+                        null
+                    )
+                }
+                return
+            }
+
+            if (value.size > MAX_PACKET_SIZE) {
+                if (responseNeeded) {
+                    gattServer?.sendResponse(
+                        device,
+                        requestId,
+                        BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH,
+                        offset,
+                        null
+                    )
+                }
+                return
+            }
+
+            if (responseNeeded) {
+                gattServer?.sendResponse(
+                    device,
+                    requestId,
+                    BluetoothGatt.GATT_SUCCESS,
+                    offset,
+                    null
+                )
+            }
+
+            receiveMessage(value)
+        }
+    }
+
+    // -------------------------------------------------
+    // GATT CLIENT CALLBACK
+    // -------------------------------------------------
+
+    private val clientCallback = object : BluetoothGattCallback() {
+
+        override fun onConnectionStateChange(
+            gatt: BluetoothGatt,
+            status: Int,
+            newState: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                isClientConnected = false
+                remoteCharacteristic = null
+                clearWriteQueue()
+
+                updateStatus("GATT CLIENT CONNECTION FAILED: $status")
+
+                if (clientGatt === gatt) {
+                    clientGatt = null
+                }
+
+                gatt.close()
+                return
+            }
+
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED -> {
+                    isClientConnected = true
+                    updateStatus("GATT CLIENT CONNECTED")
+
+                    val started = gatt.discoverServices()
+                    if (!started) {
+                        updateStatus("SERVICE DISCOVERY COULD NOT START")
+                    }
+                }
+
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    isClientConnected = false
+                    remoteCharacteristic = null
+                    clearWriteQueue()
+
+                    updateStatus("GATT CLIENT DISCONNECTED")
+
+                    if (clientGatt === gatt) {
+                        clientGatt = null
+                    }
+
+                    gatt.close()
+                }
+            }
+        }
+
+        override fun onServicesDiscovered(
+            gatt: BluetoothGatt,
+            status: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                updateStatus("GATT SERVICE DISCOVERY FAILED: $status")
+                return
+            }
+
+            val service = gatt.getService(SERVICE_UUID)
+
+            if (service == null) {
+                remoteCharacteristic = null
+                updateStatus("PHONE FINDER SERVICE NOT FOUND")
+                return
+            }
+
+            val characteristic =
+                service.getCharacteristic(CHARACTERISTIC_UUID)
+
+            if (characteristic == null) {
+                remoteCharacteristic = null
+                updateStatus("PHONE FINDER CHARACTERISTIC NOT FOUND")
+                return
+            }
+
+            if (
+                characteristic.properties and
+                BluetoothGattCharacteristic.PROPERTY_WRITE == 0
+            ) {
+                remoteCharacteristic = null
+                updateStatus("REMOTE CHARACTERISTIC NOT WRITABLE")
+                return
+            }
+
+            remoteCharacteristic = characteristic
+
+            updateStatus("GATT READY: DATA EXCHANGE AVAILABLE")
+            sendNextPacket()
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            synchronized(queueLock) {
+                writeInProgress = false
+                if (writeQueue.isNotEmpty()) {
+                    writeQueue.removeFirst()
+                }
+            }
+
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                updateStatus("DATA SENT SUCCESSFULLY")
+            } else {
+                updateStatus("DATA SEND FAILED: $status")
+            }
+
+            sendNextPacket()
+        }
+    }
+
+    // -------------------------------------------------
+    // START SERVER
+    // -------------------------------------------------
+
+    @SuppressLint("MissingPermission")
+    fun startServer(): Boolean {
+        try {
+            if (!adapter.isEnabled) {
+                updateStatus("BLUETOOTH IS OFF")
+                return false
+            }
+
+            if (gattServer != null) {
+                updateStatus(
+                    if (isServerReady) "GATT SERVER READY"
+                    else "GATT SERVER STARTING"
+                )
+                return true
+            }
+
+            val server = bluetoothManager.openGattServer(
+                appContext,
+                serverCallback
+            )
+
+            if (server == null) {
+                updateStatus("GATT SERVER COULD NOT OPEN")
+                return false
+            }
+
+            val service = BluetoothGattService(
+                SERVICE_UUID,
+                BluetoothGattService.SERVICE_TYPE_PRIMARY
+            )
+
+            val characteristic = BluetoothGattCharacteristic(
+                CHARACTERISTIC_UUID,
+                BluetoothGattCharacteristic.PROPERTY_WRITE,
+                BluetoothGattCharacteristic.PERMISSION_WRITE
+            )
+
+            service.addCharacteristic(characteristic)
+            gattServer = server
+            isServerReady = false
+
+            if (!server.addService(service)) {
+                server.close()
+                gattServer = null
+                updateStatus("GATT SERVICE REGISTRATION FAILED")
+                return false
+            }
+
+            updateStatus("GATT SERVER STARTING")
+            return true
+
+        } catch (e: Exception) {
+            updateStatus("GATT SERVER ERROR: ${e.message}")
+            return false
+        }
+    }
+
+    // -------------------------------------------------
+    // CONNECT TO DEVICE
+    // -------------------------------------------------
+
+    @SuppressLint("MissingPermission")
+    fun connectToDevice(address: String): Boolean {
+        try {
+            if (!adapter.isEnabled) {
+                updateStatus("BLUETOOTH IS OFF")
+                return false
+            }
+
+            if (clientGatt != null) {
+                clientGatt?.disconnect()
+                clientGatt?.close()
+            }
+
+            clientGatt = null
+            remoteCharacteristic = null
+            isClientConnected = false
+            clearWriteQueue()
+
+            val device = adapter.getRemoteDevice(address)
+
+            updateStatus("CONNECTING TO PHONE...")
+
+            val gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                device.connectGatt(
+                    appContext,
+                    false,
+                    clientCallback,
+                    BluetoothDevice.TRANSPORT_LE
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                device.connectGatt(
+                    appContext,
+                    false,
+                    clientCallback
+                )
+            }
+
+            if (gatt == null) {
+                updateStatus("GATT CONNECTION COULD NOT START")
+                return false
+            }
+
+            clientGatt = gatt
+            return true
+
+        } catch (e: Exception) {
+            updateStatus("CONNECTION ERROR: ${e.message}")
+            return false
+        }
+    }
+
+    // -------------------------------------------------
+    // SEND MESSAGE
+    // -------------------------------------------------
+
+    fun sendMessage(message: String): Boolean {
+        val data = message.toByteArray(Charsets.UTF_8)
+
+        if (data.isEmpty() || data.size > MAX_PACKET_SIZE) {
+            updateStatus("MESSAGE TOO LARGE OR EMPTY")
+            return false
+        }
+
+        return writeData(data)
+    }
+
+    // -------------------------------------------------
+    // SEND LOCATION
+    // -------------------------------------------------
+
+    fun sendLocation(
+        latitude: Double,
+        longitude: Double
+    ): Boolean {
+        if (
+            !latitude.isFinite() ||
+            !longitude.isFinite() ||
+            latitude !in -90.0..90.0 ||
+            longitude !in -180.0..180.0
+        ) {
+            updateStatus("INVALID LOCATION")
+            return false
+        }
+
+        val message = "L," +
+                String.format(Locale.US, "%.5f", latitude) +
+                "," +
+                String.format(Locale.US, "%.5f", longitude)
+
+        val data = message.toByteArray(Charsets.UTF_8)
+
+        if (data.size > MAX_PACKET_SIZE) {
+            updateStatus("LOCATION PACKET TOO LARGE")
+            return false
+        }
+
+        return writeData(data)
+    }
+
+    // -------------------------------------------------
+    // WRITE QUEUE
+    // -------------------------------------------------
+
+    @SuppressLint("MissingPermission")
+    private fun writeData(data: ByteArray): Boolean {
+        if (!isClientConnected || clientGatt == null) {
+            updateStatus("PHONE NOT CONNECTED")
+            return false
+        }
+
+        if (remoteCharacteristic == null) {
+            updateStatus("WAITING FOR GATT SERVICE DISCOVERY")
+            return false
+        }
+
+        if (data.isEmpty() || data.size > MAX_PACKET_SIZE) {
+            updateStatus("INVALID PACKET SIZE")
+            return false
+        }
+
+        synchronized(queueLock) {
+            if (writeQueue.size >= MAX_QUEUE_SIZE) {
+                updateStatus("SEND QUEUE FULL")
+                return false
+            }
+
+            writeQueue.addLast(data.copyOf())
+        }
+
+        sendNextPacket()
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun sendNextPacket() {
+        val gatt: BluetoothGatt
+        val characteristic: BluetoothGattCharacteristic
+        val data: ByteArray
+
+        synchronized(queueLock) {
+            if (writeInProgress || writeQueue.isEmpty()) return
+
+            gatt = clientGatt ?: return
+            characteristic = remoteCharacteristic ?: return
+
+            if (!isClientConnected) return
+
+            data = writeQueue.peekFirst()
+            writeInProgress = true
+        }
+
+        try {
+            val started: Boolean
+
+            if (Build.VERSION.SDK_INT >= 33) {
+                val result = gatt.writeCharacteristic(
+                    characteristic,
+                    data,
+                    BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                )
+
+                started = result == BluetoothGatt.GATT_SUCCESS
+
+                if (!started) {
+                    updateStatus("WRITE FAILED: $result")
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                characteristic.writeType =
+                    BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+
+                @Suppress("DEPRECATION")
+                val prepared = characteristic.setValue(data)
+
+                if (!prepared) {
+                    started = false
+                    updateStatus("DATA PREPARATION FAILED")
+                } else {
+                    @Suppress("DEPRECATION")
+                    started = gatt.writeCharacteristic(characteristic)
+
+                    if (!started) {
+                        updateStatus("WRITE REQUEST FAILED")
+                    }
+                }
+            }
+
+            if (!started) {
+                synchronized(queueLock) {
+                    writeInProgress = false
+                    if (writeQueue.isNotEmpty()) {
+                        writeQueue.removeFirst()
+                    }
+                }
+
+                mainHandler.postDelayed({
+                    sendNextPacket()
+                }, 200)
+            } else {
+                updateStatus("SENDING DATA...")
+            }
+
+        } catch (e: Exception) {
+            synchronized(queueLock) {
+                writeInProgress = false
+                if (writeQueue.isNotEmpty()) {
+                    writeQueue.removeFirst()
+                }
+            }
+
+            updateStatus("SEND ERROR: ${e.message}")
+
+            mainHandler.postDelayed({
+                sendNextPacket()
+            }, 200)
+        }
+    }
+
+    private fun clearWriteQueue() {
+        synchronized(queueLock) {
+            writeQueue.clear()
+            writeInProgress = false
+        }
+    }
+
+    // -------------------------------------------------
+    // CONNECTION STATUS
+    // -------------------------------------------------
+
+    fun isConnected(): Boolean {
+        return isClientConnected && remoteCharacteristic != null
+    }
+
+    // -------------------------------------------------
+    // DISCONNECT
+    // -------------------------------------------------
+
+    @SuppressLint("MissingPermission")
+    fun disconnect() {
+        try {
+            val gatt = clientGatt
+
+            clientGatt = null
+            remoteCharacteristic = null
+            isClientConnected = false
+
+            clearWriteQueue()
+
+            gatt?.disconnect()
+            gatt?.close()
+
+            updateStatus("GATT CLIENT CLOSED")
+
+        } catch (e: Exception) {
+            updateStatus("DISCONNECT ERROR: ${e.message}")
+        }
+    }
+
+    // -------------------------------------------------
+    // STOP SERVER
+    // -------------------------------------------------
+
+    @SuppressLint("MissingPermission")
+    fun stopServer() {
+        try {
+            gattServer?.close()
+            gattServer = null
+            isServerReady = false
+
+            updateStatus("GATT SERVER STOPPED")
+
+        } catch (e: Exception) {
+            updateStatus("SERVER STOP ERROR: ${e.message}")
+        }
+    }
+
+    // -------------------------------------------------
+    // CLEANUP
+    // -------------------------------------------------
+
+    fun cleanup() {
+        disconnect()
+        stopServer()
+    }
+}
