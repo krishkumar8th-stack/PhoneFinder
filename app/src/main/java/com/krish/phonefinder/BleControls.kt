@@ -608,16 +608,18 @@ fun BleControls(
                         }
                     }
 
-                    message == "GATT CLIENT CONNECTED" ||
-                            message == "GATT READY: DATA EXCHANGE AVAILABLE" ||
-                            message == "GATT SERVER: PHONE CONNECTED" -> {
+                    // A BLE link is not usable until service discovery succeeds.
+                    message == "GATT READY: DATA EXCHANGE AVAILABLE" -> {
                         isConnected = true
                     }
 
                     message == "GATT CLIENT DISCONNECTED" ||
-                            message.startsWith(
-                                "GATT CLIENT CONNECTION FAILED"
-                            ) -> {
+                            message == "GATT SERVER: PHONE DISCONNECTED" ||
+                            message.startsWith("GATT CLIENT CONNECTION FAILED") ||
+                            message.startsWith("GATT SERVICE DISCOVERY FAILED") ||
+                            message == "PHONE FINDER SERVICE NOT FOUND" ||
+                            message == "PHONE FINDER CHARACTERISTIC NOT FOUND" ||
+                            message == "REMOTE CHARACTERISTIC NOT WRITABLE" -> {
                         isConnected = false
                     }
                 }
