@@ -57,7 +57,7 @@ private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     val pin = Path().apply {
         moveTo(32f, 78f)
         cubicTo(26f, 66f, 8f, 45f, 8f, 29f)
-        arcTo(24f, 24f, 0f, 1f, true, 56f, 29f)
+        arcTo(8f, 5f, 56f, 53f, 180f, 180f, false)
         cubicTo(56f, 45f, 38f, 66f, 32f, 78f)
         close()
     }
