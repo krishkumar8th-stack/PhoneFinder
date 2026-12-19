@@ -133,7 +133,7 @@ fun BleControls(
 
     var bleStatus by remember {
         mutableStateOf(
-            if (gattManager.isConnected()) "Connected"
+            if (gattManager.hasAnyConnection()) "Connected"
             else "Bluetooth is ready"
         )
     }
