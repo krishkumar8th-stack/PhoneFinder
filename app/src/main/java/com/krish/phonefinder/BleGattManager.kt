@@ -785,6 +785,16 @@ class BleGattManager(context: Context) {
         return isClientConnected && remoteCharacteristic != null
     }
 
+    // Keep connected peers visible even when they disappear from scan results.
+    fun connectedDeviceAddresses(): List<String> {
+        val addresses = linkedSetOf<String>()
+        addresses.addAll(serverPeers.keys)
+        runCatching {
+            if (isClientConnected) clientGatt?.device?.address?.let(addresses::add)
+        }
+        return addresses.toList()
+    }
+
     // -------------------------------------------------
     // DISCONNECT
     // -------------------------------------------------
