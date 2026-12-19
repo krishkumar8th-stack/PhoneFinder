@@ -67,7 +67,8 @@ private object PhoneFinderBleSession {
 @Composable
 fun BleControls(
     isDark: Boolean,
-    onRemoteLocationReceived: (Double, Double) -> Unit
+    onRemoteLocationReceived: (Double, Double) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -713,7 +714,7 @@ fun BleControls(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
