@@ -669,19 +669,36 @@ fun BleControls(
     }
 
     @Composable
-    fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+    fun SectionCard(
+        title: String,
+        subtitle: String? = null,
+        content: @Composable ColumnScope.() -> Unit
+    ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = cardColor
-            )
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                content = content
-            )
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        fontSize = 12.sp,
+                        color = secondaryColor
+                    )
+                }
+                content()
+            }
         }
     }
 
@@ -689,51 +706,66 @@ fun BleControls(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp),
+            .padding(horizontal = 16.dp)
+            // Leave room for the app's bottom navigation so the last card
+            // can scroll fully above it on shorter phone screens.
+            .padding(top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
-        Text(
-            "Nearby Devices",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = textColor
-        )
-
-        Text(
-            "Find and connect with nearby Phone Finder devices.",
-            fontSize = 13.sp,
-            color = secondaryColor
-        )
-
-        SectionCard {
-            Text(
-                "Bluetooth",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = textColor
-            )
-
-            Text(
-                bleStatus,
-                fontSize = 12.sp,
-                color = secondaryColor
-            )
+        SectionCard(
+            title = "Bluetooth",
+            subtitle = "Discover nearby phones and manage your connection."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = when {
+                        isConnected -> green.copy(alpha = 0.14f)
+                        isAdvertising || isScanning -> blue.copy(alpha = 0.14f)
+                        else -> secondaryColor.copy(alpha = 0.12f)
+                    }
+                ) {
+                    Text(
+                        when {
+                            isConnected -> "CONNECTED"
+                            isScanning -> "SCANNING"
+                            isAdvertising -> "ADVERTISING"
+                            else -> "READY"
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = when {
+                            isConnected -> green
+                            isAdvertising || isScanning -> blue
+                            else -> secondaryColor
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    bleStatus,
+                    modifier = Modifier.weight(1f),
+                    color = secondaryColor,
+                    fontSize = 12.sp
+                )
+            }
 
             Button(
                 onClick = {
                     if (isScanning) stopScanningNow()
                     else requestBleAction("scan")
                 },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = blue
-                )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = blue)
             ) {
-                Text(
-                    if (isScanning) "Stop Scanning"
-                    else "Find Nearby Phones"
-                )
+                Text(if (isScanning) "Stop Scanning" else "Find Nearby Phones")
             }
 
             OutlinedButton(
@@ -741,7 +773,10 @@ fun BleControls(
                     if (isAdvertising) stopAdvertisingNow()
                     else requestBleAction("advertise")
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+                shape = RoundedCornerShape(14.dp)
             ) {
                 Text(
                     if (isAdvertising) "Stop Advertising"
@@ -750,82 +785,108 @@ fun BleControls(
             }
         }
 
-        SectionCard {
-            Text(
-                "Found Phones (${nearbyDevices.size})",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = textColor
-            )
-
+        SectionCard(
+            title = "Nearby Phones",
+            subtitle = if (nearbyDevices.isEmpty()) {
+                "Phones running Phone Finder will appear here."
+            } else {
+                "${nearbyDevices.size} device(s) detected nearby"
+            }
+        ) {
             if (nearbyDevices.isEmpty()) {
-                Text(
-                    "No nearby Phone Finder devices found. Start scanning to search.",
-                    color = secondaryColor,
-                    fontSize = 13.sp
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isDark) Color(0xFF202D42) else Color(0xFFF1F5F9)
+                ) {
+                    Text(
+                        "No devices found yet. Tap “Find Nearby Phones” to scan.",
+                        modifier = Modifier.padding(14.dp),
+                        color = secondaryColor,
+                        fontSize = 13.sp
+                    )
+                }
             } else {
                 nearbyDevices.forEach { device ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                if (isDark) Color(0xFF202D42)
-                                else Color(0xFFF1F5F9),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(12.dp)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isDark) Color(0xFF202D42) else Color(0xFFF1F5F9)
                     ) {
-                        Text(
-                            device.id,
-                            color = textColor,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        Text(
-                            "Signal: ${device.rssi} dBm",
-                            color = secondaryColor,
-                            fontSize = 12.sp
-                        )
-
-                        Spacer(Modifier.height(6.dp))
-
-                        Button(
-                            onClick = {
-                                connectToPhone(device.address)
-                            },
-                            enabled = device.address.isNotBlank() &&
-                                    !isConnected,
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Connect")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    device.id,
+                                    color = textColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    "${device.rssi} dBm",
+                                    color = secondaryColor,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Button(
+                                onClick = { connectToPhone(device.address) },
+                                enabled = device.address.isNotBlank() && !isConnected,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 42.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(if (isConnected) "Connected" else "Connect")
+                            }
                         }
                     }
                 }
             }
         }
 
-        SectionCard {
-            Text(
-                "Live Location",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = textColor
-            )
-
-            Text(
-                if (isSharingLocation) "Location sharing is ON"
-                else "Location sharing is OFF",
-                color = if (isSharingLocation) green else secondaryColor,
-                fontSize = 13.sp
-            )
+        SectionCard(
+            title = "Live Location",
+            subtitle = "Share your phone's current location with the connected device."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = (if (isSharingLocation) green else secondaryColor).copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        if (isSharingLocation) "SHARING ON" else "SHARING OFF",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = if (isSharingLocation) green else secondaryColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    "GPS updates",
+                    color = secondaryColor,
+                    fontSize = 12.sp
+                )
+            }
 
             Button(
                 onClick = {
                     if (isSharingLocation) stopLocationSharing()
                     else requestLocationSharing()
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isSharingLocation) red else green
                 )
@@ -843,49 +904,38 @@ fun BleControls(
             )
         }
 
-        SectionCard {
+        SectionCard(title = "Advanced Details") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Advanced Details",
-                    color = textColor,
-                    fontWeight = FontWeight.SemiBold
+                    "Connection diagnostics and received data",
+                    color = secondaryColor,
+                    fontSize = 12.sp
                 )
-
-                TextButton(
-                    onClick = {
-                        showAdvanced = !showAdvanced
-                    }
-                ) {
+                TextButton(onClick = { showAdvanced = !showAdvanced }) {
                     Text(if (showAdvanced) "Hide" else "Show")
                 }
             }
 
             if (showAdvanced) {
                 Text(
-                    "Connection: ${
-                        if (isConnected) "Connected"
-                        else "Not connected"
-                    }",
+                    "Connection: ${if (isConnected) "Connected" else "Not connected"}",
                     color = secondaryColor,
                     fontSize = 13.sp
                 )
-
                 Text(
                     "Received location: $receivedLocation",
                     color = secondaryColor,
                     fontSize = 12.sp
                 )
-
                 Text(
                     "Received message: $receivedMessage",
                     color = secondaryColor,
                     fontSize = 12.sp
                 )
-
                 Button(
                     onClick = {
                         if (!gattManager.sendMessage("Hello Phone!")) {
@@ -893,11 +943,13 @@ fun BleControls(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Send Test Message")
                 }
             }
         }
+    }
     }
 }
