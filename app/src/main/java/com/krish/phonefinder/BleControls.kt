@@ -729,13 +729,13 @@ fun BleControls(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = cardColor),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Text(
                     title,
@@ -764,8 +764,8 @@ fun BleControls(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SectionCard(
-            title = "Bluetooth",
-            subtitle = "Discover nearby phones and manage your connection."
+            title = "Bluetooth connection",
+            subtitle = "Find and connect to another Phone Finder device."
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -835,11 +835,11 @@ fun BleControls(
         }
 
         SectionCard(
-            title = "Nearby Phones",
+            title = "Nearby phones",
             subtitle = if (nearbyDevices.isEmpty()) {
-                "Phones running Phone Finder will appear here."
+                "Nearby Phone Finder devices will appear here."
             } else {
-                "${nearbyDevices.size} device(s) detected nearby"
+                "${nearbyDevices.size} phone(s) found"
             }
         ) {
             if (nearbyDevices.isEmpty()) {
@@ -900,8 +900,8 @@ fun BleControls(
         }
 
         SectionCard(
-            title = "Live Location",
-            subtitle = "Share your phone's current location with the connected device."
+            title = "Location sharing",
+            subtitle = "Share your location with the connected phone."
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -953,7 +953,7 @@ fun BleControls(
             )
         }
 
-        SectionCard(title = "Advanced Details") {
+        SectionCard(title = "Connection details") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
