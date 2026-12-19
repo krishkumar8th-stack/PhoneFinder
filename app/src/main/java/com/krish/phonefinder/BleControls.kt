@@ -647,35 +647,19 @@ fun BleControls(
             mainHandler.post {
                 bleStatus = message
 
-                when {
-                    message == "GATT SERVER READY" -> {
-                        serverReady = true
+                if (message == "GATT SERVER READY") {
+                    serverReady = true
 
-                        if (pendingAdvertising) {
-                            pendingAdvertising = false
-                            startAdvertisingNow()
-                        }
-                    }
-
-                    // Either phone can be the GATT client or the GATT server.
-                    message == "GATT READY: DATA EXCHANGE AVAILABLE" ||
-                            message == "GATT SERVER: PHONE CONNECTED" ||
-                            message == "LIVE LOCATION RECEIVED" -> {
-                        // Receiving a valid location packet proves that the
-                        // remote GATT peer is connected to this phone.
-                        isConnected = true
-                    }
-
-                    message == "GATT CLIENT DISCONNECTED" ||
-                            message == "GATT SERVER: PHONE DISCONNECTED" ||
-                            message.startsWith("GATT CLIENT CONNECTION FAILED") ||
-                            message.startsWith("GATT SERVICE DISCOVERY FAILED") ||
-                            message == "PHONE FINDER SERVICE NOT FOUND" ||
-                            message == "PHONE FINDER CHARACTERISTIC NOT FOUND" ||
-                            message == "REMOTE CHARACTERISTIC NOT WRITABLE" -> {
-                        isConnected = gattManager.hasAnyConnection()
+                    if (pendingAdvertising) {
+                        pendingAdvertising = false
+                        startAdvertisingNow()
                     }
                 }
+
+                // Always derive UI state from the manager's real client/server
+                // peer records. This also handles connection errors and
+                // disconnects without maintaining a second stale state machine.
+                isConnected = gattManager.hasAnyConnection()
             }
         }
 
