@@ -753,21 +753,25 @@ private fun MapControlButton(
     label: String,
     onClick: () -> Unit
 ) {
-    Box(
+    Surface(
         modifier = Modifier
-            .size(44.dp)
-            .background(
-                Color.White,
-                RoundedCornerShape(12.dp)
-            )
+            .size(46.dp)
             .clickable { onClick() },
-        contentAlignment = Alignment.Center
+        shape = RoundedCornerShape(15.dp),
+        color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Color(0xFFE4EAF2)
+        ),
+        shadowElevation = 5.dp
     ) {
-        Text(
-            label,
-            color = Color(0xFF17212B),
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                color = Color(0xFF17212B),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
