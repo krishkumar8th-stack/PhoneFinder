@@ -1567,6 +1567,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(22.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1631,6 +1636,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(22.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1670,6 +1680,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(22.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1991,7 +2006,7 @@ fun HistoryScreen(
                         .background(card)
                         .border(
                             1.dp,
-                            Blue.copy(alpha = 0.2f),
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                             RoundedCornerShape(18.dp)
                         )
                         .padding(16.dp),
