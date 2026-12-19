@@ -659,7 +659,10 @@ fun BleControls(
 
                     // Either phone can be the GATT client or the GATT server.
                     message == "GATT READY: DATA EXCHANGE AVAILABLE" ||
-                            message == "GATT SERVER: PHONE CONNECTED" -> {
+                            message == "GATT SERVER: PHONE CONNECTED" ||
+                            message == "LIVE LOCATION RECEIVED" -> {
+                        // Receiving a valid location packet proves that the
+                        // remote GATT peer is connected to this phone.
                         isConnected = true
                     }
 
