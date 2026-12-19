@@ -777,6 +777,8 @@ fun BleControls(
         }
     }
 
+    val connectedAddresses = gattManager.connectedDeviceAddresses()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -826,16 +828,25 @@ fun BleControls(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        if (isConnected) "A phone is connected"
-                        else if (isScanning || isAdvertising) "Looking for nearby phones"
-                        else "Bluetooth is standing by",
+                        when {
+                            isConnected -> "Phone Finder device connected"
+                            isScanning -> "Searching for nearby phones"
+                            isAdvertising -> "This phone is discoverable"
+                            else -> "Bluetooth is ready"
+                        },
                         color = textColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (isConnected) "BLE connection is active"
-                        else bleStatus,
+                        when {
+                            isConnected -> "Bluetooth link is active"
+                            bleStatus.contains("failed", true) ||
+                                    bleStatus.contains("error", true) ||
+                                    bleStatus.contains("permission", true) -> bleStatus
+                            isScanning -> "Keep discovery on to find the other phone."
+                            else -> "Start discovery to find another phone."
+                        },
                         color = secondaryColor,
                         fontSize = 11.sp,
                         maxLines = 2
@@ -890,7 +901,7 @@ fun BleControls(
                 }
             }
         ) {
-            if (nearbyDevices.isEmpty()) {
+            if (nearbyDevices.isEmpty() && connectedAddresses.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -904,17 +915,55 @@ fun BleControls(
                     Text("⌕", color = blue, fontSize = 30.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "No devices found yet",
+                        if (isScanning) "Looking for nearby phones" else "No nearby phones yet",
                         color = textColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Keep discovery running and make sure the other phone has Phone Finder open.",
+                        "Keep discovery running and make sure Phone Finder is open on the other phone.",
                         color = secondaryColor,
                         fontSize = 11.sp,
                         lineHeight = 16.sp
                     )
+                }
+            } else if (nearbyDevices.isEmpty()) {
+                connectedAddresses.forEach { address ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isDark) Color(0xFF1C2A40) else Color(0xFFF3F6FB)
+                            )
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(42.dp),
+                            shape = RoundedCornerShape(13.dp),
+                            color = green.copy(alpha = 0.14f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("▣", color = green, fontSize = 21.sp)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Connected phone",
+                                color = textColor,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                "…${address.takeLast(5)}",
+                                color = secondaryColor,
+                                fontSize = 11.sp
+                            )
+                        }
+                        StateChip("CONNECTED", green)
+                    }
                 }
             } else {
                 nearbyDevices.forEachIndexed { index, device ->
