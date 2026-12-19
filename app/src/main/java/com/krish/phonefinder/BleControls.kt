@@ -108,7 +108,7 @@ fun BleControls(
     }
 
     var isConnected by remember {
-        mutableStateOf(gattManager.isConnected())
+        mutableStateOf(gattManager.hasAnyConnection())
     }
 
     var serverReady by remember {
@@ -589,7 +589,7 @@ fun BleControls(
 
         isAdvertising = advertiser.isCurrentlyAdvertising()
         serverReady = gattManager.isServerReady()
-        isConnected = gattManager.isConnected()
+        isConnected = gattManager.hasAnyConnection()
 
         advertiser.onStatusChanged = { message ->
             mainHandler.post {
@@ -657,8 +657,9 @@ fun BleControls(
                         }
                     }
 
-                    // A BLE link is not usable until service discovery succeeds.
-                    message == "GATT READY: DATA EXCHANGE AVAILABLE" -> {
+                    // Either phone can be the GATT client or the GATT server.
+                    message == "GATT READY: DATA EXCHANGE AVAILABLE" ||
+                            message == "GATT SERVER: PHONE CONNECTED" -> {
                         isConnected = true
                     }
 
@@ -669,7 +670,7 @@ fun BleControls(
                             message == "PHONE FINDER SERVICE NOT FOUND" ||
                             message == "PHONE FINDER CHARACTERISTIC NOT FOUND" ||
                             message == "REMOTE CHARACTERISTIC NOT WRITABLE" -> {
-                        isConnected = false
+                        isConnected = gattManager.hasAnyConnection()
                     }
                 }
             }
