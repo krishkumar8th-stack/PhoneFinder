@@ -117,6 +117,7 @@ class BleGattManager(context: Context) {
     @SuppressLint("MissingPermission")
     private fun failClientConnection(gatt: BluetoothGatt, message: String) {
         isClientConnected = false
+        notificationsEnabled = false
         remoteCharacteristic = null
         clearWriteQueue()
 
@@ -154,6 +155,8 @@ class BleGattManager(context: Context) {
             newState: Int
         ) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                serverPeers.remove(device.address)
+                notificationSubscribers.remove(device.address)
                 updateStatus("GATT SERVER CONNECTION ERROR: $status")
                 return
             }
