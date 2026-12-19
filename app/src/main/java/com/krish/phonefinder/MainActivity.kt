@@ -796,7 +796,7 @@ fun PhoneFinderApp() {
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 16.dp),
 
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
 
                     // HEADER
@@ -856,19 +856,19 @@ fun PhoneFinderApp() {
                         )
                     }
 
-                    // DEVICE OVERVIEW CARD
+                    // CLEAN DEVICE OVERVIEW
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(card)
                             .border(
                                 1.dp,
-                                Blue.copy(alpha = 0.22f),
-                                RoundedCornerShape(24.dp)
+                                Blue.copy(alpha = 0.18f),
+                                RoundedCornerShape(20.dp)
                             )
-                            .padding(17.dp)
+                            .padding(14.dp)
                     ) {
 
                         Row(
@@ -914,14 +914,14 @@ fun PhoneFinderApp() {
                             StatusPill("● Online", Green)
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         // MAP PREVIEW
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(175.dp)
+                                .height(148.dp)
                                 .clip(RoundedCornerShape(18.dp))
                         ) {
 
@@ -1006,55 +1006,40 @@ fun PhoneFinderApp() {
                             }
                         }
 
-                        if (latitude != null && longitude != null) {
+                        Spacer(Modifier.height(12.dp))
 
-                            Spacer(Modifier.height(12.dp))
-
-                            Text(
-                                "Latitude: $latitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                            Text(
-                                "Longitude: $longitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        if (remoteLatitude != null && remoteLongitude != null) {
-
-                            Spacer(Modifier.height(10.dp))
-
-                            Text(
-                                "Connected phone location",
-                                color = Green,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Text(
-                                "Latitude: $remoteLatitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                            Text(
-                                "Longitude: $remoteLongitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                        } else {
-
-                            Spacer(Modifier.height(8.dp))
-
-                            Text(
-                                "Connected phone location not received yet",
-                                color = secondary,
-                                fontSize = 11.sp
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "MY PHONE",
+                                    color = Blue,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (latitude != null && longitude != null) "Location available"
+                                    else "Waiting for location",
+                                    color = secondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "CONNECTED PHONE",
+                                    color = Green,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (remoteLatitude != null && remoteLongitude != null) "BLE location received"
+                                    else "Waiting for BLE location",
+                                    color = secondary,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
 
                         Spacer(Modifier.height(15.dp))
