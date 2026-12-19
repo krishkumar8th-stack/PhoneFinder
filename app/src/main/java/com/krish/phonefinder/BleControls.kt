@@ -887,15 +887,22 @@ fun BleControls(
                                     fontSize = 11.sp
                                 )
                             }
+                            val deviceConnected =
+                                gattManager.isDeviceConnected(device.address)
+
                             Button(
                                 onClick = { connectToPhone(device.address) },
-                                enabled = device.address.isNotBlank() && !isConnected,
+                                enabled = device.address.isNotBlank() &&
+                                        (!isConnected || deviceConnected),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 42.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (deviceConnected) green else blue
+                                )
                             ) {
-                                Text(if (isConnected) "Connected" else "Connect")
+                                Text(if (deviceConnected) "Connected" else "Connect")
                             }
                         }
                     }
