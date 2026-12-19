@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
@@ -549,6 +552,41 @@ fun BleControls(
 
     DisposableEffect(advertiser, scanner, gattManager) {
 
+        // Once Nearby Devices permission has been granted, discovery starts
+        // automatically whenever the Devices screen is opened.
+        if (hasPermissions("discover") && bluetoothAdapter?.isEnabled == true) {
+            performAction("discover")
+        }
+
+        val bluetoothStateReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+
+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                    BluetoothAdapter.STATE_ON -> {
+                        if (hasPermissions("discover")) {
+                            performAction("discover")
+                        } else {
+                            bleStatus = "Allow Nearby Devices to start discovery"
+                        }
+                    }
+
+                    BluetoothAdapter.STATE_OFF -> {
+                        stopScanningNow()
+                        stopAdvertisingNow()
+                        bleStatus = "Bluetooth is off"
+                    }
+                }
+            }
+        }
+
+        ContextCompat.registerReceiver(
+            context,
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
         isAdvertising = advertiser.isCurrentlyAdvertising()
         serverReady = gattManager.isServerReady()
         isConnected = gattManager.isConnected()
@@ -659,6 +697,10 @@ fun BleControls(
         }
 
         onDispose {
+            runCatching {
+                context.unregisterReceiver(bluetoothStateReceiver)
+            }
+
             // Screen-specific callbacks can be detached.
             advertiser.onStatusChanged = null
             scanner.onStatusChanged = null
