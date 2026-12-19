@@ -224,6 +224,10 @@ class BleGattManager(context: Context) {
                 )
             }
 
+            // A characteristic write is definitive proof that a peer is connected
+            // to this phone as the GATT server, even if the platform callback
+            // did not deliver a usable STATE_CONNECTED event to our UI.
+            isServerPeerConnected = true
             receiveMessage(value)
         }
     }
