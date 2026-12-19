@@ -568,6 +568,7 @@ fun PhoneFinderApp() {
                     ).forEach { (label, icon) ->
 
                         NavigationBarItem(
+                            modifier = Modifier.weight(1f),
                             selected = selectedTab == label,
 
                             onClick = {
@@ -581,7 +582,7 @@ fun PhoneFinderApp() {
                             label = {
                                 Text(
                                     if (label == "Lost Mode") "Lost" else label,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = if (selectedTab == label) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1
                                 )
