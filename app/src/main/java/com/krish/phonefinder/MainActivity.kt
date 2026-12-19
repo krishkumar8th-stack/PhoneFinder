@@ -1173,9 +1173,10 @@ fun PhoneFinderApp() {
                         )
 
                         ChannelCard(
-                            "⇄", "Offline Relay",
-                            "Unavailable",
-                            secondary,
+                            "●", "Connected phone",
+                            if (remoteLatitude != null && remoteLongitude != null) "Location received"
+                            else "Not sharing",
+                            if (remoteLatitude != null && remoteLongitude != null) Green else secondary,
                             card, text, secondary,
                             Modifier.weight(1f)
                         )
@@ -1251,6 +1252,11 @@ fun PhoneFinderApp() {
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .background(card)
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                RoundedCornerShape(18.dp)
+                            )
                             .clickable {
                                 selectedTab = "Settings"
                             }
@@ -1843,6 +1849,11 @@ fun ActionCard(
             .height(108.dp)
             .clip(RoundedCornerShape(19.dp))
             .background(color)
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.18f),
+                RoundedCornerShape(19.dp)
+            )
             .clickable {
                 onClick()
             }
@@ -1889,7 +1900,7 @@ fun ChannelCard(
             .background(card)
             .border(
                 1.dp,
-                Blue.copy(alpha = 0.12f),
+                statusColor.copy(alpha = 0.22f),
                 RoundedCornerShape(16.dp)
             )
             .padding(10.dp),
@@ -1988,7 +1999,9 @@ fun HistoryScreen(
 
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFDC3545)
-                )
+                ),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
             ) {
 
                 Text(
@@ -2061,6 +2074,11 @@ fun HistoryScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(card)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        RoundedCornerShape(18.dp)
+                    )
                     .padding(25.dp),
 
                 horizontalAlignment = Alignment.CenterHorizontally
