@@ -430,7 +430,7 @@ fun BleControls(
                         longitude
                     )
 
-                    if (gattManager.isConnected()) {
+                    if (gattManager.hasAnyConnection()) {
                         if (gattManager.sendLocation(latitude, longitude)) {
                             bleStatus = "Sending live location..."
                         }
