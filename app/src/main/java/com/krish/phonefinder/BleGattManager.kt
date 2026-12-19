@@ -106,6 +106,7 @@ class BleGattManager(context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun failClientConnection(gatt: BluetoothGatt, message: String) {
         isClientConnected = false
         remoteCharacteristic = null
