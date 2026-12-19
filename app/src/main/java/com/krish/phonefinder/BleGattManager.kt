@@ -10,6 +10,7 @@ import android.util.Log
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class BleGattManager(context: Context) {
 
@@ -31,6 +32,7 @@ class BleGattManager(context: Context) {
         private const val TAG = "PhoneFinderGATT"
         private const val MAX_PACKET_SIZE = 20
         private const val MAX_QUEUE_SIZE = 30
+        private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 
     private var gattServer: BluetoothGattServer? = null
@@ -43,8 +45,8 @@ class BleGattManager(context: Context) {
     @Volatile
     private var isServerReady = false
 
-    @Volatile
-    private var isServerPeerConnected = false
+    private val serverPeers = ConcurrentHashMap<String, BluetoothDevice>()
+    private val notificationSubscribers = ConcurrentHashMap.newKeySet<String>()
 
     private val writeQueue = ArrayDeque<ByteArray>()
     private var writeInProgress = false
@@ -155,12 +157,13 @@ class BleGattManager(context: Context) {
 
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    isServerPeerConnected = true
+                    serverPeers[device.address] = device
                     updateStatus("GATT SERVER: PHONE CONNECTED")
                 }
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    isServerPeerConnected = false
+                    serverPeers.remove(device.address)
+                    notificationSubscribers.remove(device.address)
                     updateStatus("GATT SERVER: PHONE DISCONNECTED")
                 }
             }
@@ -224,10 +227,8 @@ class BleGattManager(context: Context) {
                 )
             }
 
-            // A characteristic write is definitive proof that a peer is connected
-            // to this phone as the GATT server, even if the platform callback
-            // did not deliver a usable STATE_CONNECTED event to our UI.
-            isServerPeerConnected = true
+            // A characteristic write confirms the peer connection.
+            serverPeers[device.address] = device
             receiveMessage(value)
         }
     }
@@ -388,8 +389,14 @@ class BleGattManager(context: Context) {
 
             val characteristic = BluetoothGattCharacteristic(
                 CHARACTERISTIC_UUID,
-                BluetoothGattCharacteristic.PROPERTY_WRITE,
+                BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
                 BluetoothGattCharacteristic.PERMISSION_WRITE
+            )
+            characteristic.addDescriptor(
+                BluetoothGattDescriptor(
+                    CCCD_UUID,
+                    BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE
+                )
             )
 
             service.addCharacteristic(characteristic)
@@ -650,8 +657,13 @@ class BleGattManager(context: Context) {
     // Keep isConnected() client-only because sendLocation() writes through
     // the client GATT; the server side receives data instead.
     fun hasAnyConnection(): Boolean {
-        return (isClientConnected && remoteCharacteristic != null) ||
-                isServerPeerConnected
+        return (isClientConnected && remoteCharacteristic != null) || serverPeers.isNotEmpty()
+    }
+
+    fun isDeviceConnected(address: String): Boolean {
+        return address.isNotBlank() && (
+            (clientGatt?.device?.address == address && isClientConnected) || serverPeers.containsKey(address)
+        )
     }
 
     fun isConnected(): Boolean {
@@ -693,7 +705,8 @@ class BleGattManager(context: Context) {
             gattServer?.close()
             gattServer = null
             isServerReady = false
-            isServerPeerConnected = false
+            serverPeers.clear()
+            notificationSubscribers.clear()
 
             updateStatus("GATT SERVER STOPPED")
 
