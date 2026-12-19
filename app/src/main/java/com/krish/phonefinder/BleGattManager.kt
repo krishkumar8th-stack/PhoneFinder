@@ -106,6 +106,20 @@ class BleGattManager(context: Context) {
         }
     }
 
+    private fun failClientConnection(gatt: BluetoothGatt, message: String) {
+        isClientConnected = false
+        remoteCharacteristic = null
+        clearWriteQueue()
+
+        if (clientGatt === gatt) {
+            clientGatt = null
+        }
+
+        updateStatus(message)
+        runCatching { gatt.disconnect() }
+        runCatching { gatt.close() }
+    }
+
     // -------------------------------------------------
     // GATT SERVER CALLBACK
     // -------------------------------------------------
@@ -264,15 +278,17 @@ class BleGattManager(context: Context) {
             status: Int
         ) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                updateStatus("GATT SERVICE DISCOVERY FAILED: $status")
+                failClientConnection(
+                    gatt,
+                    "GATT SERVICE DISCOVERY FAILED: $status"
+                )
                 return
             }
 
             val service = gatt.getService(SERVICE_UUID)
 
             if (service == null) {
-                remoteCharacteristic = null
-                updateStatus("PHONE FINDER SERVICE NOT FOUND")
+                failClientConnection(gatt, "PHONE FINDER SERVICE NOT FOUND")
                 return
             }
 
@@ -280,8 +296,10 @@ class BleGattManager(context: Context) {
                 service.getCharacteristic(CHARACTERISTIC_UUID)
 
             if (characteristic == null) {
-                remoteCharacteristic = null
-                updateStatus("PHONE FINDER CHARACTERISTIC NOT FOUND")
+                failClientConnection(
+                    gatt,
+                    "PHONE FINDER CHARACTERISTIC NOT FOUND"
+                )
                 return
             }
 
@@ -289,8 +307,7 @@ class BleGattManager(context: Context) {
                 characteristic.properties and
                 BluetoothGattCharacteristic.PROPERTY_WRITE == 0
             ) {
-                remoteCharacteristic = null
-                updateStatus("REMOTE CHARACTERISTIC NOT WRITABLE")
+                failClientConnection(gatt, "REMOTE CHARACTERISTIC NOT WRITABLE")
                 return
             }
 
