@@ -69,6 +69,48 @@ private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     return IconFactory.getInstance(context).fromBitmap(bitmap)
 }
 
+private fun createCombinedPhoneMarkerIcon(context: Context): Icon {
+    val bitmap = Bitmap.createBitmap(88, 80, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    fun drawPin(centerX: Float, color: Int) {
+        paint.color = color
+        val pin = Path().apply {
+            moveTo(centerX, 78f)
+            cubicTo(centerX - 7f, 64f, centerX - 19f, 47f, centerX - 19f, 29f)
+            arcTo(centerX - 19f, 10f, centerX + 19f, 48f, 180f, 180f, false)
+            cubicTo(centerX + 19f, 47f, centerX + 7f, 64f, centerX, 78f)
+            close()
+        }
+        canvas.drawPath(pin, paint)
+        paint.color = AndroidColor.WHITE
+        canvas.drawCircle(centerX, 29f, 7f, paint)
+    }
+
+    drawPin(28f, AndroidColor.rgb(52, 120, 246))
+    drawPin(60f, AndroidColor.rgb(18, 184, 134))
+    return IconFactory.getInstance(context).fromBitmap(bitmap)
+}
+
+private fun distanceBetweenMeters(
+    latitude1: Double,
+    longitude1: Double,
+    latitude2: Double,
+    longitude2: Double
+): Double {
+    val earthRadius = 6_371_000.0
+    val dLat = Math.toRadians(latitude2 - latitude1)
+    val dLon = Math.toRadians(longitude2 - longitude1)
+    val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(latitude1)) *
+            kotlin.math.cos(Math.toRadians(latitude2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+    return earthRadius * 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+}
+
 private data class PlaceResult(
     val name: String,
     val address: String,
@@ -179,6 +221,8 @@ fun PhoneFinderMap(
 
     var localMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
+    var combinedMarker by remember { mutableStateOf<Marker?>(null) }
+    var remoteCameraAdjusted by remember { mutableStateOf(false) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
 
     val localMarkerIcon = remember(context) {
@@ -186,6 +230,9 @@ fun PhoneFinderMap(
     }
     val remoteMarkerIcon = remember(context) {
         createPhoneMarkerIcon(context, AndroidColor.rgb(18, 184, 134))
+    }
+    val combinedMarkerIcon = remember(context) {
+        createCombinedPhoneMarkerIcon(context)
     }
 
     var cameraInitialized by remember { mutableStateOf(false) }
@@ -297,35 +344,67 @@ fun PhoneFinderMap(
             val currentMap = map ?: return@LaunchedEffect
             if (!styleLoaded) return@LaunchedEffect
 
-            if (localLatitude != null && localLongitude != null) {
-                val position = LatLng(localLatitude, localLongitude)
+            val hasLocal = localLatitude != null && localLongitude != null
+            val hasRemote = remoteLatitude != null && remoteLongitude != null
+            val phonesAreTogether = hasLocal && hasRemote &&
+                    distanceBetweenMeters(
+                        localLatitude!!, localLongitude!!,
+                        remoteLatitude!!, remoteLongitude!!
+                    ) < 20.0
 
-                if (localMarker == null) {
-                    localMarker = currentMap.addMarker(
+            if (phonesAreTogether) {
+                localMarker?.let { currentMap.removeMarker(it) }
+                remoteMarker?.let { currentMap.removeMarker(it) }
+                localMarker = null
+                remoteMarker = null
+
+                val sharedPosition = LatLng(
+                    (localLatitude!! + remoteLatitude!!) / 2.0,
+                    (localLongitude!! + remoteLongitude!!) / 2.0
+                )
+                if (combinedMarker == null) {
+                    combinedMarker = currentMap.addMarker(
                         MarkerOptions()
-                            .position(position)
-                            .title("My Phone")
-                            .snippet("This device")
-                            .icon(localMarkerIcon)
+                            .position(sharedPosition)
+                            .title("Both phones are in this area")
+                            .snippet("Blue = My Phone  •  Green = Connected Phone")
+                            .icon(combinedMarkerIcon)
                     )
                 } else {
-                    localMarker?.position = position
+                    combinedMarker?.position = sharedPosition
                 }
-            }
+            } else {
+                combinedMarker?.let { currentMap.removeMarker(it) }
+                combinedMarker = null
 
-            if (remoteLatitude != null && remoteLongitude != null) {
-                val position = LatLng(remoteLatitude, remoteLongitude)
+                if (hasLocal) {
+                    val position = LatLng(localLatitude!!, localLongitude!!)
+                    if (localMarker == null) {
+                        localMarker = currentMap.addMarker(
+                            MarkerOptions()
+                                .position(position)
+                                .title("My Phone")
+                                .snippet("This device")
+                                .icon(localMarkerIcon)
+                        )
+                    } else {
+                        localMarker?.position = position
+                    }
+                }
 
-                if (remoteMarker == null) {
-                    remoteMarker = currentMap.addMarker(
-                        MarkerOptions()
-                            .position(position)
-                            .title("Connected Phone")
-                            .snippet("Location received through BLE")
-                            .icon(remoteMarkerIcon)
-                    )
-                } else {
-                    remoteMarker?.position = position
+                if (hasRemote) {
+                    val position = LatLng(remoteLatitude!!, remoteLongitude!!)
+                    if (remoteMarker == null) {
+                        remoteMarker = currentMap.addMarker(
+                            MarkerOptions()
+                                .position(position)
+                                .title("Connected Phone")
+                                .snippet("Location received through BLE")
+                                .icon(remoteMarkerIcon)
+                        )
+                    } else {
+                        remoteMarker?.position = position
+                    }
                 }
             }
 
@@ -342,12 +421,8 @@ fun PhoneFinderMap(
 
             if (!cameraInitialized) {
                 val target = when {
-                    localLatitude != null && localLongitude != null ->
-                        LatLng(localLatitude, localLongitude)
-
-                    remoteLatitude != null && remoteLongitude != null ->
-                        LatLng(remoteLatitude, remoteLongitude)
-
+                    hasLocal -> LatLng(localLatitude!!, localLongitude!!)
+                    hasRemote -> LatLng(remoteLatitude!!, remoteLongitude!!)
                     else -> null
                 }
 
@@ -358,6 +433,32 @@ fun PhoneFinderMap(
                     )
                     cameraInitialized = true
                 }
+            }
+
+            // When the second phone first reports its position, frame both
+            // phones instead of leaving the camera locked on the first marker.
+            if (hasLocal && hasRemote && !remoteCameraAdjusted) {
+                val separation = distanceBetweenMeters(
+                    localLatitude!!, localLongitude!!,
+                    remoteLatitude!!, remoteLongitude!!
+                )
+                val center = LatLng(
+                    (localLatitude + remoteLatitude) / 2.0,
+                    (localLongitude + remoteLongitude) / 2.0
+                )
+                val zoom = when {
+                    separation > 20_000 -> 7.0
+                    separation > 5_000 -> 9.0
+                    separation > 1_000 -> 11.0
+                    separation > 250 -> 13.0
+                    separation > 50 -> 15.0
+                    else -> 17.0
+                }
+                currentMap.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(center, zoom),
+                    900
+                )
+                remoteCameraAdjusted = true
             }
 
             if (
