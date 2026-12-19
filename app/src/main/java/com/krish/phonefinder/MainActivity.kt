@@ -554,14 +554,15 @@ fun PhoneFinderApp() {
 
                 NavigationBar(
                     containerColor = card,
-                    contentColor = text
+                    contentColor = text,
+                    tonalElevation = 10.dp
                 ) {
 
                     listOf(
                         "Home" to "⌂",
                         "Devices" to "▣",
                         "Map" to "⌖",
-                        "Lost Mode" to "⬡",
+                        "Lost Mode" to "◈",
                         "History" to "◷",
                         "Settings" to "⚙"
                     ).forEach { (label, icon) ->
@@ -579,8 +580,9 @@ fun PhoneFinderApp() {
 
                             label = {
                                 Text(
-                                    label,
+                                    if (label == "Lost Mode") "Lost" else label,
                                     fontSize = 10.sp,
+                                    fontWeight = if (selectedTab == label) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1
                                 )
                             },
@@ -639,14 +641,14 @@ fun PhoneFinderApp() {
                     ) {
 
                         Text(
-                            "My Devices",
+                            "Nearby devices",
                             color = text,
                             fontSize = 25.sp,
                             fontWeight = FontWeight.Bold
                         )
 
                         Text(
-                            "Discover and connect nearby phones",
+                            "Bluetooth discovery and connection",
                             color = secondary,
                             fontSize = 13.sp
                         )
@@ -829,15 +831,17 @@ fun PhoneFinderApp() {
                         ) {
 
                             Text(
-                                "Welcome back",
+                                "YOUR DEVICES",
                                 color = secondary,
-                                fontSize = 13.sp
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp
                             )
 
                             Text(
                                 "Phone Finder",
                                 color = text,
-                                fontSize = 22.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1094,9 +1098,9 @@ fun PhoneFinderApp() {
                     // QUICK ACTIONS
 
                     Text(
-                        "Quick Actions",
+                        "Quick actions",
                         color = text,
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -1137,9 +1141,9 @@ fun PhoneFinderApp() {
                     // TRACKING STATUS
 
                     Text(
-                        "Tracking Status",
+                        "Device status",
                         color = text,
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
 
