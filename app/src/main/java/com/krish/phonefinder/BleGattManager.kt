@@ -43,6 +43,9 @@ class BleGattManager(context: Context) {
     @Volatile
     private var isServerReady = false
 
+    @Volatile
+    private var isServerPeerConnected = false
+
     private val writeQueue = ArrayDeque<ByteArray>()
     private var writeInProgress = false
 
@@ -151,11 +154,15 @@ class BleGattManager(context: Context) {
             }
 
             when (newState) {
-                BluetoothProfile.STATE_CONNECTED ->
+                BluetoothProfile.STATE_CONNECTED -> {
+                    isServerPeerConnected = true
                     updateStatus("GATT SERVER: PHONE CONNECTED")
+                }
 
-                BluetoothProfile.STATE_DISCONNECTED ->
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    isServerPeerConnected = false
                     updateStatus("GATT SERVER: PHONE DISCONNECTED")
+                }
             }
         }
 
@@ -635,6 +642,14 @@ class BleGattManager(context: Context) {
     // CONNECTION STATUS
     // -------------------------------------------------
 
+    // True on either side of the BLE link: GATT client or GATT server.
+    // Keep isConnected() client-only because sendLocation() writes through
+    // the client GATT; the server side receives data instead.
+    fun hasAnyConnection(): Boolean {
+        return (isClientConnected && remoteCharacteristic != null) ||
+                isServerPeerConnected
+    }
+
     fun isConnected(): Boolean {
         return isClientConnected && remoteCharacteristic != null
     }
@@ -674,6 +689,7 @@ class BleGattManager(context: Context) {
             gattServer?.close()
             gattServer = null
             isServerReady = false
+            isServerPeerConnected = false
 
             updateStatus("GATT SERVER STOPPED")
 
