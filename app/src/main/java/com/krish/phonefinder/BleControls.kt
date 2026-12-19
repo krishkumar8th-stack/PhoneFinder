@@ -574,6 +574,9 @@ fun BleControls(
                     BluetoothAdapter.STATE_OFF -> {
                         stopScanningNow()
                         stopAdvertisingNow()
+                        runCatching { gattManager.cleanup() }
+                        serverReady = false
+                        isConnected = false
                         bleStatus = "Bluetooth is off"
                     }
                 }
