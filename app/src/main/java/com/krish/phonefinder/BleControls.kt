@@ -176,6 +176,12 @@ fun BleControls(
                     Manifest.permission.BLUETOOTH_CONNECT
                 )
 
+                "discover" -> arrayOf(
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_ADVERTISE,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                )
+
                 "connect" -> arrayOf(
                     Manifest.permission.BLUETOOTH_CONNECT
                 )
@@ -183,7 +189,7 @@ fun BleControls(
                 else -> emptyArray()
             }
         } else {
-            if (action == "scan") {
+            if (action == "scan" || action == "discover") {
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
             } else {
                 emptyArray()
@@ -280,6 +286,10 @@ fun BleControls(
         when (action) {
             "advertise" -> startGattAndAdvertise()
             "scan" -> startScanningNow()
+            "discover" -> {
+                startGattAndAdvertise()
+                startScanningNow()
+            }
         }
     }
 
@@ -704,12 +714,10 @@ fun BleControls(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            // Leave room for the app's bottom navigation so the last card
-            // can scroll fully above it on shorter phone screens.
-            .padding(top = 8.dp, bottom = 112.dp),
+            .padding(top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SectionCard(
@@ -756,33 +764,30 @@ fun BleControls(
 
             Button(
                 onClick = {
-                    if (isScanning) stopScanningNow()
-                    else requestBleAction("scan")
+                    if (isScanning || isAdvertising) {
+                        stopScanningNow()
+                        stopAdvertisingNow()
+                    } else {
+                        requestBleAction("discover")
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 46.dp),
+                    .heightIn(min = 48.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = blue)
             ) {
-                Text(if (isScanning) "Stop Scanning" else "Find Nearby Phones")
-            }
-
-            OutlinedButton(
-                onClick = {
-                    if (isAdvertising) stopAdvertisingNow()
-                    else requestBleAction("advertise")
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
                 Text(
-                    if (isAdvertising) "Stop Advertising"
-                    else "Make My Phone Discoverable"
+                    if (isScanning || isAdvertising) "Stop Nearby Discovery"
+                    else "Start Nearby Discovery"
                 )
             }
+
+            Text(
+                "Discovery uses Bluetooth. GPS is only needed when you start Live Location.",
+                color = secondaryColor,
+                fontSize = 11.sp
+            )
         }
 
         SectionCard(
@@ -911,12 +916,14 @@ fun BleControls(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Connection diagnostics and received data",
+                    "Connection diagnostics",
+                    modifier = Modifier.weight(1f),
                     color = secondaryColor,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 1
                 )
                 TextButton(onClick = { showAdvanced = !showAdvanced }) {
-                    Text(if (showAdvanced) "Hide" else "Show")
+                    Text(if (showAdvanced) "Hide" else "View")
                 }
             }
 
