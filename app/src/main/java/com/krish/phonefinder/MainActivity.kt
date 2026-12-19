@@ -1485,6 +1485,11 @@ fun LostModeScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(20.dp)
+                )
                 .padding(18.dp)
         ) {
 
