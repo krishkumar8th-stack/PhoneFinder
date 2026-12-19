@@ -756,10 +756,11 @@ fun BleControls(
                     )
                 }
                 Text(
-                    bleStatus,
+                    if (isConnected) "BLE link ready" else bleStatus,
                     modifier = Modifier.weight(1f),
                     color = secondaryColor,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 2
                 )
             }
 
