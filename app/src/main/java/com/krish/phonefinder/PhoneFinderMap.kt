@@ -1,5 +1,11 @@
 package com.krish.phonefinder
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Color as AndroidColor
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +36,8 @@ import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Icon
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -37,6 +45,29 @@ import org.maplibre.android.maps.MapView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
+private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
+    val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color
+    }
+
+    val pin = Path().apply {
+        moveTo(32f, 78f)
+        cubicTo(26f, 66f, 8f, 45f, 8f, 29f)
+        arcTo(24f, 24f, 0f, 1f, true, 56f, 29f)
+        cubicTo(56f, 45f, 38f, 66f, 32f, 78f)
+        close()
+    }
+    canvas.drawPath(pin, paint)
+
+    paint.color = AndroidColor.WHITE
+    canvas.drawCircle(32f, 29f, 9f, paint)
+
+    return IconFactory.getInstance(context).fromBitmap(bitmap)
+}
 
 private data class PlaceResult(
     val name: String,
@@ -149,6 +180,13 @@ fun PhoneFinderMap(
     var localMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
+
+    val localMarkerIcon = remember(context) {
+        createPhoneMarkerIcon(context, AndroidColor.rgb(52, 120, 246))
+    }
+    val remoteMarkerIcon = remember(context) {
+        createPhoneMarkerIcon(context, AndroidColor.rgb(18, 184, 134))
+    }
 
     var cameraInitialized by remember { mutableStateOf(false) }
 
@@ -268,6 +306,7 @@ fun PhoneFinderMap(
                             .position(position)
                             .title("My Phone")
                             .snippet("This device")
+                            .icon(localMarkerIcon)
                     )
                 } else {
                     localMarker?.position = position
@@ -283,6 +322,7 @@ fun PhoneFinderMap(
                             .position(position)
                             .title("Connected Phone")
                             .snippet("Location received through BLE")
+                            .icon(remoteMarkerIcon)
                     )
                 } else {
                     remoteMarker?.position = position
