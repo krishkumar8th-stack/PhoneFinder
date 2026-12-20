@@ -28,29 +28,21 @@ private val AuthPanel = Color(0xFF111D31)
 private val AuthBlue = Color(0xFF4C8DFF)
 private val AuthMuted = Color(0xFF9AAAC2)
 
-/**
- * Standalone authentication UI. Network calls and token storage are deliberately
- * injected as callbacks so the existing BLE/local app flow is not coupled to auth.
- */
+/** Email/password authentication without email OTP. */
 @Composable
 fun PhoneFinderAuthScreen(
     modifier: Modifier = Modifier,
     loading: Boolean = false,
     message: String? = null,
     onLogin: (email: String, password: String) -> Unit,
-    onRequestSignupOtp: (email: String, onResult: (Boolean, String?) -> Unit) -> Unit,
-    onVerifySignupOtp: (email: String, name: String, password: String, code: String) -> Unit,
-    onRequestPasswordOtp: (email: String, onResult: (Boolean, String?) -> Unit) -> Unit,
-    onResetPassword: (email: String, code: String, newPassword: String) -> Unit,
+    onSignup: (name: String, email: String, password: String) -> Unit,
     onContinueWithoutAccount: () -> Unit
 ) {
     var page by remember { mutableStateOf("login") }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var otpRequested by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
 
     fun validEmail() = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
@@ -85,20 +77,13 @@ fun PhoneFinderAuthScreen(
             Text("PHONE FINDER", color = Color.White, fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(24.dp))
             Text(
-                when (page) {
-                    "signup" -> if (otpRequested) "Verify your email" else "Create your account"
-                    "forgot" -> if (otpRequested) "Reset your password" else "Forgot password?"
-                    else -> "Welcome back"
-                },
+                if (page == "signup") "Create your account" else "Welcome back",
                 color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                when (page) {
-                    "signup" -> "A safer way to keep your own devices connected."
-                    "forgot" -> "We’ll send a one-time code to your email."
-                    else -> "Sign in to access your connected-device account."
-                },
+                if (page == "signup") "Create an account with your email and password."
+                else "Sign in to access your connected-device account.",
                 color = AuthMuted, fontSize = 13.sp, textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(26.dp))
@@ -110,25 +95,17 @@ fun PhoneFinderAuthScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                if (page == "signup" && !otpRequested) {
-                    AuthField(name, { name = it }, "Your name")
-                }
+                if (page == "signup") AuthField(name, { name = it }, "Your name")
                 AuthField(email, { email = it }, "Email address", keyboard = KeyboardType.Email)
-                if (page == "login" || (page == "signup" && !otpRequested)) {
-                    AuthField(password, { password = it }, "Password", keyboard = KeyboardType.Password,
-                        visual = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailing = {
-                            TextButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Text(if (passwordVisible) "HIDE" else "SHOW", color = AuthBlue, fontSize = 10.sp)
-                            }
-                        })
-                }
-                if (otpRequested) {
-                    AuthField(code, { code = it.filter(Char::isDigit).take(6) }, "6-digit email code", keyboard = KeyboardType.Number)
-                }
-                if (page == "forgot" && otpRequested) {
-                    AuthField(password, { password = it }, "New password", keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
-                }
+                AuthField(
+                    password, { password = it }, "Password", keyboard = KeyboardType.Password,
+                    visual = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailing = {
+                        TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Text(if (passwordVisible) "HIDE" else "SHOW", color = AuthBlue, fontSize = 10.sp)
+                        }
+                    }
+                )
 
                 val errorText = localError ?: message
                 if (!errorText.isNullOrBlank()) {
@@ -138,34 +115,12 @@ fun PhoneFinderAuthScreen(
                 Button(
                     onClick = {
                         localError = null
-                        when (page) {
-                            "login" -> {
-                                if (!validEmail()) localError = "Enter a valid email address."
-                                else if (password.isBlank()) localError = "Enter your password."
-                                else onLogin(email.trim(), password)
-                            }
-                            "signup" -> if (!otpRequested) {
-                                if (name.isBlank()) localError = "Enter your name."
-                                else if (!validEmail()) localError = "Enter a valid email address."
-                                else if (validatePassword()) onRequestSignupOtp(email.trim()) { success, responseMessage ->
-                                    if (success) { otpRequested = true; localError = null }
-                                    else localError = responseMessage ?: "Could not send verification code."
-                                }
-                            } else {
-                                if (!code.matches(Regex("\\d{6}"))) localError = "Enter the 6-digit code."
-                                else if (validatePassword()) onVerifySignupOtp(email.trim(), name.trim(), password, code)
-                            }
-                            else -> if (!otpRequested) {
-                                if (!validEmail()) localError = "Enter a valid email address."
-                                else onRequestPasswordOtp(email.trim()) { success, responseMessage ->
-                                    if (success) { otpRequested = true; localError = null }
-                                    else localError = responseMessage ?: "Could not send reset code."
-                                }
-                            } else {
-                                if (!code.matches(Regex("\\d{6}"))) localError = "Enter the 6-digit code."
-                                else if (validatePassword()) onResetPassword(email.trim(), code, password)
-                            }
-                        }
+                        if (!validEmail()) localError = "Enter a valid email address."
+                        else if (!validatePassword()) Unit
+                        else if (page == "signup") {
+                            if (name.isBlank()) localError = "Enter your name."
+                            else onSignup(name.trim(), email.trim(), password)
+                        } else onLogin(email.trim(), password)
                     },
                     enabled = !loading,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -173,41 +128,15 @@ fun PhoneFinderAuthScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = AuthBlue)
                 ) {
                     if (loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                    else Text(
-                        when (page) {
-                            "login" -> "Sign In"
-                            "signup" -> if (otpRequested) "Verify & Create Account" else "Send Verification Code"
-                            else -> if (otpRequested) "Update Password" else "Send Reset Code"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
+                    else Text(if (page == "login") "Sign In" else "Create Account", fontWeight = FontWeight.Bold)
                 }
 
-                if (page == "login") {
-                    TextButton(onClick = { page = "forgot"; otpRequested = false; code = ""; password = ""; localError = null }) {
-                        Text("Forgot password?", color = AuthBlue)
-                    }
-                    HorizontalDivider(color = Color.White.copy(alpha = .1f))
-                    OutlinedButton(
-                        onClick = { page = "signup"; otpRequested = false; code = ""; localError = null },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, AuthBlue.copy(alpha = .55f))
-                    ) { Text("Create new account", color = Color.White) }
-                } else {
-                    TextButton(onClick = { page = "login"; otpRequested = false; code = ""; password = ""; localError = null }) {
-                        Text("Back to sign in", color = AuthBlue)
-                    }
-                    if (otpRequested) {
-                        TextButton(onClick = {
-                            localError = null
-                            if (page == "signup") onRequestSignupOtp(email.trim()) { success, responseMessage ->
-                                if (!success) localError = responseMessage ?: "Could not resend verification code."
-                            } else onRequestPasswordOtp(email.trim()) { success, responseMessage ->
-                                if (!success) localError = responseMessage ?: "Could not resend reset code."
-                            }
-                        }) { Text("Resend code", color = AuthMuted) }
-                    }
+                TextButton(onClick = {
+                    page = if (page == "login") "signup" else "login"
+                    password = ""
+                    localError = null
+                }) {
+                    Text(if (page == "login") "Create new account" else "Back to sign in", color = AuthBlue)
                 }
             }
 
@@ -248,7 +177,6 @@ private fun AuthField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
-            // Keep the field surface consistently dark, including after Android autofill.
             focusedContainerColor = AuthPanel,
             unfocusedContainerColor = AuthPanel,
             disabledContainerColor = AuthPanel,
