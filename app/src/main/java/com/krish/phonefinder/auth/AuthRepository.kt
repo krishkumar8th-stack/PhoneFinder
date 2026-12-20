@@ -13,6 +13,29 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
     suspend fun login(email: String, password: String): JSONObject =
         api.login(email, password).also(::persistSession)
 
+
+    suspend fun registerDevice(deviceKey: String, deviceName: String, manufacturer: String, model: String): JSONObject =
+        api.registerDevice(requireToken(), deviceKey, deviceName, manufacturer, model)
+
+    suspend fun uploadLocation(deviceId: String, latitude: Double, longitude: Double, source: String): JSONObject =
+        api.uploadLocation(requireToken(), deviceId, latitude, longitude, source)
+
+    suspend fun getLocations(): JSONObject = api.getLocations(requireToken())
+
+    suspend fun setLostMode(deviceId: String, active: Boolean): JSONObject =
+        api.setLostMode(requireToken(), deviceId, active)
+
+    suspend fun getLostMode(deviceId: String): JSONObject = api.getLostMode(requireToken(), deviceId)
+
+    suspend fun changePassword(currentPassword: String, newPassword: String): JSONObject =
+        api.changePassword(requireToken(), currentPassword, newPassword)
+
+    suspend fun deleteAccount(password: String): JSONObject =
+        api.deleteAccount(requireToken(), password)
+
+    private fun requireToken(): String = tokenStore.read()
+        ?: throw java.io.IOException("Please sign in again.")
+
     suspend fun currentUser(): JSONObject? {
         val token = tokenStore.read() ?: return null
         return try {
