@@ -734,7 +734,7 @@ fun PhoneFinderApp() {
                                 locationRepository.deleteAllLocations()
                             }
                         },
-                        onOpenMap = { selectedTab = "Map" },
+                        onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1014,8 +1014,8 @@ fun PhoneFinderApp() {
                     onGetCurrentLocation = { requestLocation() },
                     onOpenMap = { selectedTab = "Map" },
                     onOpenDevices = { selectedTab = "Devices" },
-                    onOpenLostMode = { selectedTab = "Lost Mode" },
-                    onOpenSettings = { selectedTab = "Settings" },
+                    onOpenLostMode = { if (isGuest) selectedTab = "Account" else selectedTab = "Lost Mode" },
+                    onOpenSettings = { if (isGuest) selectedTab = "Account" else selectedTab = "Settings" },
                     modifier = Modifier.padding(padding)
                 )
             }
