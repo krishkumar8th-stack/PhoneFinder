@@ -78,6 +78,25 @@ class BleGattManager(context: Context) {
     // -------------------------------------------------
 
     private fun receiveMessage(value: ByteArray) {
+        // Compact binary location frame: 'P' + signed latitude/longitude E5 integers.
+        // This keeps a full-precision coordinate inside the default 20-byte BLE payload.
+        if (value.size == 9 && value[0] == 'P'.code.toByte()) {
+            val buffer = java.nio.ByteBuffer.wrap(value, 1, 8).order(java.nio.ByteOrder.BIG_ENDIAN)
+            val latitude = buffer.int / 100000.0
+            val longitude = buffer.int / 100000.0
+            if (latitude.isFinite() && longitude.isFinite() &&
+                latitude in -90.0..90.0 && longitude in -180.0..180.0
+            ) {
+                mainHandler.post {
+                    onLocationReceived?.invoke(latitude, longitude)
+                    updateStatus("LIVE LOCATION RECEIVED")
+                }
+            } else {
+                updateStatus("INVALID LOCATION DATA")
+            }
+            return
+        }
+
         val message = value.toString(Charsets.UTF_8).trim()
 
         Log.d(TAG, "Received: $message")
@@ -478,12 +497,13 @@ class BleGattManager(context: Context) {
             val characteristic = BluetoothGattCharacteristic(
                 CHARACTERISTIC_UUID,
                 BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
-                BluetoothGattCharacteristic.PERMISSION_WRITE
+                BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED or
+                    BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED
             )
             characteristic.addDescriptor(
                 BluetoothGattDescriptor(
                     CCCD_UUID,
-                    BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE
+                    BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED or BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED
                 )
             )
 
@@ -597,17 +617,14 @@ class BleGattManager(context: Context) {
             return false
         }
 
-        val message = "L," +
-                String.format(Locale.US, "%.5f", latitude) +
-                "," +
-                String.format(Locale.US, "%.5f", longitude)
-
-        val data = message.toByteArray(Charsets.UTF_8)
-
-        if (data.size > MAX_PACKET_SIZE) {
-            updateStatus("LOCATION PACKET TOO LARGE")
-            return false
-        }
+        // Encode coordinates as two signed E5 integers to avoid text packets
+        // exceeding the default ATT payload size on BLE devices.
+        val data = java.nio.ByteBuffer.allocate(9)
+            .order(java.nio.ByteOrder.BIG_ENDIAN)
+            .put('P'.code.toByte())
+            .putInt((latitude * 100000.0).toInt())
+            .putInt((longitude * 100000.0).toInt())
+            .array()
 
         var sent = false
         if (isClientConnected && remoteCharacteristic != null) {
