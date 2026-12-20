@@ -25,6 +25,11 @@ class AuthApi(
         post("api/auth/login", JSONObject().put("email", email).put("password", password))
 
 
+    suspend fun getDevices(token: String): JSONObject = authorized("api/devices", token, "GET")
+
+    suspend fun deleteDevice(token: String, deviceId: String): JSONObject =
+        authorized("api/devices/$deviceId", token, "DELETE", JSONObject())
+
     suspend fun registerDevice(token: String, deviceKey: String, deviceName: String, manufacturer: String, model: String): JSONObject =
         authorized("api/devices/register", token, "POST", JSONObject()
             .put("deviceKey", deviceKey).put("deviceName", deviceName)
