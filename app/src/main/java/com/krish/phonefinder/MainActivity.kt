@@ -56,7 +56,7 @@ import com.krish.phonefinder.data.LocationEntity
 import com.krish.phonefinder.auth.AuthRepository
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch\nimport kotlinx.coroutines.delay
 
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -262,6 +262,29 @@ fun PhoneFinderApp() {
         if (isTracking && latest != null && deviceId != null && signedInUser != null) {
             runCatching { authRepository.uploadLocation(deviceId, latest.latitude, latest.longitude, "lost_mode") }
                 .onFailure { android.util.Log.w("PhoneFinder", "Cloud location upload failed", it) }
+        }
+    }
+
+    // Fetch the latest community sighting while the owner views Lost Mode or the map.
+    LaunchedEffect(selectedTab, registeredDeviceId, isTracking, signedInUser) {
+        val deviceId = registeredDeviceId
+        if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
+            while (true) {
+                runCatching { authRepository.getRelaySightings(deviceId) }
+                    .onSuccess { response ->
+                        val latest = response.optJSONArray("sightings")?.optJSONObject(0)
+                        if (latest != null) {
+                            val lat = latest.optDouble("latitude", Double.NaN)
+                            val lon = latest.optDouble("longitude", Double.NaN)
+                            if (lat.isFinite() && lon.isFinite()) {
+                                remoteLatitude = lat
+                                remoteLongitude = lon
+                            }
+                        }
+                    }
+                    .onFailure { android.util.Log.w("PhoneFinder", "Relay sighting refresh failed", it) }
+                delay(30_000L)
+            }
         }
     }
 
