@@ -2,6 +2,8 @@ package com.krish.phonefinder
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -33,7 +35,7 @@ fun PhoneFinderAccountScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Column(
-        modifier.fillMaxSize().background(Color(0xFF080F20)).padding(24.dp),
+        modifier.fillMaxSize().background(Color(0xFF080F20)).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
