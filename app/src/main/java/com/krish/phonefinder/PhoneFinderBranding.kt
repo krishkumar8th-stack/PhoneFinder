@@ -1,201 +1,119 @@
 package com.krish.phonefinder
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalContext
 
-private val PhoneFinderNavy = Color(0xFF080821)
-private val PhoneFinderCyan = Color(0xFF18C8F4)
-private val PhoneFinderViolet = Color(0xFF7545F5)
-
-/**
- * Branded entry point. The short splash is presentation-only and does not
- * delay BLE initialization or request any permissions.
- */
 @Composable
 fun PhoneFinderEntry(content: @Composable () -> Unit) {
+    val context = LocalContext.current
     var showSplash by remember { mutableStateOf(true) }
-
+    var onboardingDone by remember {
+        mutableStateOf(context.getSharedPreferences("phone_finder_prefs", 0).getBoolean("onboarding_done", false))
+    }
     LaunchedEffect(Unit) {
-        delay(1100)
+        kotlinx.coroutines.delay(1050)
         showSplash = false
     }
-
-    if (showSplash) {
-        PhoneFinderSplashScreen()
-    } else {
-        content()
+    when {
+        showSplash -> PhoneFinderSplashScreen()
+        !onboardingDone -> PhoneFinderOnboardingScreen {
+            context.getSharedPreferences("phone_finder_prefs", 0).edit().putBoolean("onboarding_done", true).apply()
+            onboardingDone = true
+        }
+        else -> content()
     }
 }
 
 @Composable
 fun PhoneFinderSplashScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PhoneFinderNavy),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            PhoneFinderLogoMark(modifier = Modifier.size(112.dp))
-
+    Box(Modifier.fillMaxSize().background(Color(0xFF080821)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            PhoneFinderLogoMark(Modifier.size(112.dp))
             Spacer(Modifier.height(22.dp))
-
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Phone",
-                    color = Color.White,
-                    fontSize = 31.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Finder",
-                    color = PhoneFinderCyan,
-                    fontSize = 31.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Phone", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Bold)
+                Text("Finder", color = Color(0xFF18C8F4), fontSize = 31.sp, fontWeight = FontWeight.Bold)
             }
-
             Spacer(Modifier.height(9.dp))
-
-            Text(
-                text = "FIND  ·  CONNECT  ·  TRACK",
-                color = Color(0xFFB8B9D8),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 2.1.sp
-            )
-
+            Text("FIND  ·  CONNECT  ·  TRACK", color = Color(0xFFB8B9D8), fontSize = 11.sp, letterSpacing = 2.1.sp)
             Spacer(Modifier.height(34.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(width = 42.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(PhoneFinderCyan, PhoneFinderViolet)
-                        )
-                    )
-            )
+            Box(Modifier.size(width = 42.dp, height = 3.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(Color(0xFF18C8F4), Color(0xFF7545F5)))))
         }
     }
 }
 
-/**
- * Compose-drawn brand mark, so it remains crisp at splash and compact header
- * sizes without adding a raster asset or another image-loading dependency.
- */
+@Composable
+fun PhoneFinderOnboardingScreen(onComplete: () -> Unit) {
+    var page by remember { mutableIntStateOf(0) }
+    val pages = listOf(
+        Triple("Find nearby phones", "Discover compatible Phone Finder devices nearby using Bluetooth Low Energy.", "ᛒ"),
+        Triple("Connect your devices", "Connect two phones securely over BLE to exchange supported device data.", "⌁"),
+        Triple("Share location when you choose", "GPS location sharing is optional and separate from Bluetooth discovery.", "⌖")
+    )
+    val item = pages[page]
+    Box(Modifier.fillMaxSize().background(Color(0xFF080F20)).padding(24.dp)) {
+        TextButton(onClick = onComplete, modifier = Modifier.align(Alignment.TopEnd)) {
+            Text("Skip", color = Color(0xFFA3B1C8))
+        }
+        Column(Modifier.fillMaxWidth().align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            PhoneFinderLogoMark(Modifier.size(88.dp))
+            Spacer(Modifier.height(32.dp))
+            Box(Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF3478F6).copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                Text(item.third, color = Color(0xFF43B8FF), fontSize = 38.sp)
+            }
+            Spacer(Modifier.height(25.dp))
+            Text(item.first, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(item.second, color = Color(0xFFA3B1C8), fontSize = 14.sp, lineHeight = 22.sp)
+            Spacer(Modifier.height(30.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                repeat(3) { index ->
+                    Box(Modifier.size(if (page == index) 22.dp else 7.dp, 7.dp).clip(CircleShape).background(if (page == index) Color(0xFF18C8F4) else Color(0xFF43516B)))
+                }
+            }
+        }
+        Button(
+            onClick = { if (page < 2) page++ else onComplete() },
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).height(52.dp),
+            shape = RoundedCornerShape(15.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3478F6))
+        ) {
+            Text(if (page == 2) "Get Started" else "Continue", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 @Composable
 fun PhoneFinderLogoMark(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF08B9E8),
-                        Color(0xFF3478F6),
-                        Color(0xFF7041F3)
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        androidx.compose.foundation.Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2f
-
-            // White location pin.
-            val pin = Path().apply {
-                moveTo(cx, h * 0.91f)
-                cubicTo(w * 0.39f, h * 0.72f, w * 0.13f, h * 0.49f, w * 0.13f, h * 0.34f)
-                cubicTo(w * 0.13f, h * 0.12f, w * 0.29f, h * 0.04f, cx, h * 0.04f)
-                cubicTo(w * 0.71f, h * 0.04f, w * 0.87f, h * 0.12f, w * 0.87f, h * 0.34f)
-                cubicTo(w * 0.87f, h * 0.49f, w * 0.61f, h * 0.72f, cx, h * 0.91f)
-                close()
+    Box(modifier.clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF08B9E8), Color(0xFF3478F6), Color(0xFF7041F3)))), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(12.dp)) {
+            val w=size.width; val h=size.height; val cx=w/2f
+            val pin=androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx,h*.91f); cubicTo(w*.39f,h*.72f,w*.13f,h*.49f,w*.13f,h*.34f)
+                cubicTo(w*.13f,h*.12f,w*.29f,h*.04f,cx,h*.04f)
+                cubicTo(w*.71f,h*.04f,w*.87f,h*.12f,w*.87f,h*.34f)
+                cubicTo(w*.87f,h*.49f,w*.61f,h*.72f,cx,h*.91f); close()
             }
             drawPath(pin, Color.White)
-
-            // Phone body and screen.
-            drawRoundRect(
-                color = PhoneFinderNavy,
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.405f, h * 0.23f),
-                size = androidx.compose.ui.geometry.Size(w * 0.19f, h * 0.39f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.035f)
-            )
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(PhoneFinderCyan, Color(0xFF5B58F6))
-                ),
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.425f, h * 0.265f),
-                size = androidx.compose.ui.geometry.Size(w * 0.15f, h * 0.31f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.018f)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = w * 0.035f,
-                center = androidx.compose.ui.geometry.Offset(cx, h * 0.42f)
-            )
-            drawCircle(
-                color = Color(0xFFFF557D),
-                radius = w * 0.018f,
-                center = androidx.compose.ui.geometry.Offset(cx, h * 0.42f)
-            )
-
-            // Signal rings around the phone marker.
-            drawArc(
-                color = Color.White.copy(alpha = 0.82f),
-                startAngle = 112f,
-                sweepAngle = 136f,
-                useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.015f, h * 0.27f),
-                size = androidx.compose.ui.geometry.Size(w * 0.23f, h * 0.31f),
-                style = Stroke(width = w * 0.035f)
-            )
-            drawArc(
-                color = Color.White.copy(alpha = 0.82f),
-                startAngle = -68f,
-                sweepAngle = 136f,
-                useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.755f, h * 0.27f),
-                size = androidx.compose.ui.geometry.Size(w * 0.23f, h * 0.31f),
-                style = Stroke(width = w * 0.035f)
-            )
+            drawRoundRect(Color(0xFF080821), topLeft=androidx.compose.ui.geometry.Offset(w*.405f,h*.23f), size=androidx.compose.ui.geometry.Size(w*.19f,h*.39f), cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.035f))
+            drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF18C8F4),Color(0xFF5B58F6))), topLeft=androidx.compose.ui.geometry.Offset(w*.425f,h*.265f), size=androidx.compose.ui.geometry.Size(w*.15f,h*.31f), cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.018f))
+            drawCircle(Color.White,w*.035f,androidx.compose.ui.geometry.Offset(cx,h*.42f))
+            drawCircle(Color(0xFFFF557D),w*.018f,androidx.compose.ui.geometry.Offset(cx,h*.42f))
+            drawArc(Color.White.copy(alpha=.82f),112f,136f,false,androidx.compose.ui.geometry.Offset(w*.015f,h*.27f),androidx.compose.ui.geometry.Size(w*.23f,h*.31f),style=androidx.compose.ui.graphics.drawscope.Stroke(w*.035f))
+            drawArc(Color.White.copy(alpha=.82f),-68f,136f,false,androidx.compose.ui.geometry.Offset(w*.755f,h*.27f),androidx.compose.ui.geometry.Size(w*.23f,h*.31f),style=androidx.compose.ui.graphics.drawscope.Stroke(w*.035f))
         }
     }
 }
