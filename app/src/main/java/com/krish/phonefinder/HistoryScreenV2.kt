@@ -65,8 +65,6 @@ fun HistoryScreenV2(
                 Text("TIMELINE", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFF3478F6), fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Text("Location History", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Review GPS records saved on this phone.", color = muted, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("All", "Today", "7 days").forEach { option ->
                 FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
