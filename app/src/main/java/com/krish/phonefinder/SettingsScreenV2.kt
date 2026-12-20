@@ -34,9 +34,29 @@ fun SettingsScreenV2(
     val ink = if (isDark) Color(0xFFF7F9FF) else Color(0xFF17243A)
     val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
     val outline = if (isDark) Color(0xFF253653) else Color(0xFFE4EAF4)
-    Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Text("Settings", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Manage appearance, permissions and app preferences.", color = muted, fontSize = 13.sp)
+    Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(15.dp),
+                color = Color(0xFF3478F6).copy(alpha = 0.13f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("⚙", color = Color(0xFF3478F6), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Settings", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Personalise your Phone Finder experience", color = muted, fontSize = 12.sp)
+            }
+            Surface(shape = RoundedCornerShape(50), color = Color(0xFF3478F6).copy(alpha = 0.11f)) {
+                Text("PREFERENCES", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFF3478F6), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         SettingsGroup("Appearance", card, outline, ink, muted) {
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
