@@ -121,6 +121,9 @@ fun PhoneFinderApp() {
     var relayMessage by remember { mutableStateOf<String?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
     var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var cloudDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var selectedCloudDeviceId by remember { mutableStateOf<String?>(null) }
+    var showCloudDeviceMenu by remember { mutableStateOf(false) }
 
     suspend fun registerAndSyncCloudData() {
         try {
@@ -129,9 +132,14 @@ fun PhoneFinderApp() {
             registeredDeviceId = response.optJSONObject("device")?.optString("_id")?.takeIf { it.isNotBlank() && it != "null" }
             val devices = authRepository.getDevices().optJSONArray("devices")
             if (devices != null) {
-                cloudDeviceNames = (0 until devices.length()).mapNotNull { index ->
-                    devices.optJSONObject(index)?.optString("deviceName")?.takeIf { it.isNotBlank() }
+                cloudDevices = (0 until devices.length()).mapNotNull { index ->
+                    val item = devices.optJSONObject(index) ?: return@mapNotNull null
+                    val id = item.optString("_id").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+                    val name = item.optString("deviceName").ifBlank { "Registered device" }
+                    id to name
                 }
+                cloudDeviceNames = cloudDevices.map { it.second }
+                if (selectedCloudDeviceId == null) selectedCloudDeviceId = registeredDeviceId
             }
             val history = authRepository.getLocations().optJSONArray("locations")
             if (history != null) {
@@ -282,8 +290,8 @@ fun PhoneFinderApp() {
     }
 
     // Fetch the latest community sighting while the owner views Lost Mode or the map.
-    LaunchedEffect(selectedTab, registeredDeviceId, isTracking, signedInUser) {
-        val deviceId = registeredDeviceId
+    LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, isTracking, signedInUser) {
+        val deviceId = selectedCloudDeviceId ?: registeredDeviceId
         if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
             while (true) {
                 runCatching { authRepository.getRelaySightings(deviceId) }
@@ -1028,6 +1036,30 @@ fun PhoneFinderApp() {
                                 color = secondary,
                                 fontSize = 11.sp
                             )
+                            if (cloudDevices.isNotEmpty()) {
+                                Box {
+                                    Text(
+                                        "Device: ${cloudDevices.firstOrNull { it.first == selectedCloudDeviceId }?.second ?: "Select device"} ▾",
+                                        color = Blue,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.clickable { showCloudDeviceMenu = true }
+                                    )
+                                    DropdownMenu(
+                                        expanded = showCloudDeviceMenu,
+                                        onDismissRequest = { showCloudDeviceMenu = false }
+                                    ) {
+                                        cloudDevices.forEach { (id, name) ->
+                                            DropdownMenuItem(
+                                                text = { Text(name) },
+                                                onClick = {
+                                                    selectedCloudDeviceId = id
+                                                    showCloudDeviceMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         StatusPill(
                             if (isTracking) "● LIVE" else "MAP",
@@ -1087,6 +1119,8 @@ fun PhoneFinderApp() {
                             registeredDeviceId = null
                             cloudLocations = emptyList()
                             cloudDeviceNames = emptyList()
+                            cloudDevices = emptyList()
+                            selectedCloudDeviceId = null
                             isGuest = false
                             hasEnteredApp = false
                             selectedTab = "Home"
