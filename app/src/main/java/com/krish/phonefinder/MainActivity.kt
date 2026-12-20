@@ -917,11 +917,46 @@ fun PhoneFinderApp() {
                         onLogout = {
                             authRepository.logout()
                             signedInUser = null
+                            registeredDeviceId = null
+                            cloudLocations = emptyList()
                             isGuest = false
                             hasEnteredApp = false
                             selectedTab = "Home"
                             authMessage = "You have been signed out."
                         },
+                        onChangePassword = { current, new ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try {
+                                    authRepository.changePassword(current, new)
+                                    authMessage = "Password updated successfully."
+                                } catch (error: Exception) {
+                                    authMessage = error.message ?: "Could not update password."
+                                } finally { authLoading = false }
+                            }
+                        },
+                        onDeleteAccount = { password ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try {
+                                    authRepository.deleteAccount(password)
+                                    authRepository.logout()
+                                    signedInUser = null
+                                    registeredDeviceId = null
+                                    cloudLocations = emptyList()
+                                    isGuest = false
+                                    hasEnteredApp = false
+                                    selectedTab = "Home"
+                                    authMessage = "Account and cloud data deleted."
+                                } catch (error: Exception) {
+                                    authMessage = error.message ?: "Could not delete account."
+                                } finally { authLoading = false }
+                            }
+                        },
+                        loading = authLoading,
+                        message = authMessage,
                         modifier = Modifier.padding(padding)
                     )
                 } else {
