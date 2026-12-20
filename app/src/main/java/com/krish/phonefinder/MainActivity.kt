@@ -527,7 +527,8 @@ fun PhoneFinderApp() {
     fun startTrackingService() {
         coroutineScope.launch {
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
-                .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN).apply()
+                .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN)
+                .putString(LocationForegroundService.KEY_REGISTERED_DEVICE_ID, registeredDeviceId).apply()
             if (signedInUser != null && registeredDeviceId == null) {
                 runCatching { registerAndSyncCloudData() }
             }
