@@ -181,7 +181,10 @@ fun PhoneFinderApp() {
     }
 
     var isTracking by remember {
-        mutableStateOf(false)
+        mutableStateOf(
+            context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
+                .getBoolean("lost_mode_active", false)
+        )
     }
 
     var batteryPercent by remember {
@@ -597,6 +600,39 @@ fun PhoneFinderApp() {
             coroutineScope.launch {
                 runCatching { authRepository.setLostMode(deviceId, false) }
                     .onFailure { android.util.Log.w("PhoneFinder", "Lost Mode cloud sync failed", it) }
+            }
+        }
+    }
+
+    // Restore the user-requested Lost Mode after the activity is recreated.
+    LaunchedEffect(Unit) {
+        val shouldResume = context.getSharedPreferences(
+            "phone_finder_tracking", Context.MODE_PRIVATE
+        ).getBoolean("lost_mode_active", false)
+        if (shouldResume) {
+            val hasLocationPermission =
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (hasLocationPermission) {
+                runCatching {
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, LocationForegroundService::class.java).apply {
+                            action = LocationForegroundService.ACTION_START
+                        }
+                    )
+                    isTracking = true
+                    locationText = "Live tracking active"
+                }.onFailure {
+                    isTracking = false
+                    locationText = "Unable to resume tracking. Open Lost Mode to retry."
+                    android.util.Log.e("PhoneFinder", "Lost Mode recovery failed", it)
+                }
+            } else {
+                isTracking = false
+                context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
+                    .edit().putBoolean("lost_mode_active", false).apply()
+                locationText = "Location permission required to resume Lost Mode"
             }
         }
     }
