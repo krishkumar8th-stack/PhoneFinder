@@ -35,10 +35,11 @@ router.post("/beacons/:deviceId", async (req, res, next) => {
   try {
     const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("+beaconToken");
     if (!device) return res.status(404).json({ message: "Registered device not found." });
-    if (!device.beaconToken) {
-      device.beaconToken = randomBytes(12).toString("hex");
-      await device.save();
-    }
+    // Rotate the opaque beacon token on every Lost Mode start/session.
+    const previousToken = device.beaconToken;
+    device.beaconToken = randomBytes(12).toString("hex");
+    await device.save();
+    if (previousToken) await RelaySighting.deleteMany({ beaconToken: previousToken });
     res.json({ beaconToken: device.beaconToken });
   } catch (error) { next(error); }
 });
