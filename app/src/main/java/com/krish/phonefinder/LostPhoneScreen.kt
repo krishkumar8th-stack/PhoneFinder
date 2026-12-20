@@ -47,8 +47,28 @@ fun LostPhoneScreen(
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
-        Text("Lost Phone", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Recovery status and your device’s last known location.", color = muted, fontSize = 13.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(15.dp),
+                color = Color(0xFFE34D65).copy(alpha = 0.13f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("⌖", color = Color(0xFFE34D65), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Lost Phone", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Recovery status and last known location", color = muted, fontSize = 12.sp)
+            }
+            Surface(shape = RoundedCornerShape(50), color = Color(0xFFE34D65).copy(alpha = 0.11f)) {
+                Text("RECOVERY", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFFE34D65), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
 
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
