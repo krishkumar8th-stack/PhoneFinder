@@ -5,6 +5,8 @@ import User from "../models/User.js";
 import Device from "../models/Device.js";
 import Location from "../models/Location.js";
 import LostMode from "../models/LostMode.js";
+import RelayPreference from "../models/RelayPreference.js";
+import RelaySighting from "../models/RelaySighting.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
@@ -85,10 +87,15 @@ router.delete("/account", requireAuth, async (req, res, next) => {
     if (!user || !(await bcrypt.compare(String(password || ""), user.passwordHash))) {
       return res.status(401).json({ message: "Password confirmation failed." });
     }
+    const ownedDevices = await Device.find({ ownerId: user._id }).select("+beaconToken").lean();
+    const beaconTokens = ownedDevices.map(device => device.beaconToken).filter(Boolean);
     await Promise.all([
       Device.deleteMany({ ownerId: user._id }),
       Location.deleteMany({ ownerId: user._id }),
-      LostMode.deleteMany({ ownerId: user._id })
+      LostMode.deleteMany({ ownerId: user._id }),
+      RelayPreference.deleteOne({ userId: user._id }),
+      RelaySighting.deleteMany({ relayUserId: user._id }),
+      RelaySighting.deleteMany({ beaconToken: { $in: beaconTokens } })
     ]);
     await User.deleteOne({ _id: user._id });
     res.json({ message: "Account and associated cloud data deleted." });
