@@ -12,6 +12,8 @@ jobs:
     defaults:
       run:
         working-directory: phone-finder-backend
+    env:
+      OTP_PEPPER: test-only-secret-for-unit-tests-0123456789
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
