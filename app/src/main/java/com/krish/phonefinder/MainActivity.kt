@@ -806,14 +806,15 @@ fun PhoneFinderApp() {
                     onOpenMap = { selectedTab = "Map" },
                     onOpenDevices = { selectedTab = "Devices" },
                     onOpenLostMode = { selectedTab = "Lost Mode" },
-                    onOpenSettings = { selectedTab = "Settings" }
+                    onOpenSettings = { selectedTab = "Settings" },
+                    modifier = Modifier.padding(padding)
                 )
             }
         }
     }
 }
 
-// // LOST MODE SCREEN
+// LOST MODE SCREEN
 
 @Composable
 fun LostModeScreen(
