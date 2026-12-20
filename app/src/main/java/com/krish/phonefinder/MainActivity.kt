@@ -749,21 +749,15 @@ fun PhoneFinderApp() {
 
             else if (selectedTab == "Lost Mode") {
 
-                LostModeScreen(
+                LostPhoneScreen(
                     isDark = isDark,
                     isTracking = isTracking,
                     locationText = locationText,
                     latitude = latitude,
                     longitude = longitude,
-                    onStartTracking = {
-                        startTracking()
-                    },
-                    onStopTracking = {
-                        stopTracking()
-                    },
-                    onOpenMap = {
-                        selectedTab = "Map"
-                    },
+                    onStartTracking = { startTracking() },
+                    onStopTracking = { stopTracking() },
+                    onOpenMap = { selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
 
@@ -773,17 +767,11 @@ fun PhoneFinderApp() {
 
             else if (selectedTab == "Settings") {
 
-                SettingsScreen(
+                SettingsScreenV2(
                     isDark = isDark,
-                    onThemeChange = {
-                        isDark = it
-                    },
-                    onOpenDevices = {
-                        selectedTab = "Devices"
-                    },
-                    onOpenHistory = {
-                        selectedTab = "History"
-                    },
+                    onThemeChange = { isDark = it },
+                    onOpenDevices = { selectedTab = "Devices" },
+                    onOpenHistory = { selectedTab = "History" },
                     modifier = Modifier.padding(padding)
                 )
 
