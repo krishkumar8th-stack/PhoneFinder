@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Handler
@@ -51,7 +52,8 @@ class BleScanner(context: Context) {
     @SuppressLint("MissingPermission")
     fun startScanning(
         onDeviceFound: (String, Int) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        relayOnly: Boolean = false
     ) {
 
         if (scanCallback != null) {
@@ -200,11 +202,10 @@ class BleScanner(context: Context) {
 
             scanCallback = callback
 
-            scanner.startScan(
-                null,
-                settings,
-                callback
-            )
+            val filters = if (relayOnly) listOf(
+                ScanFilter.Builder().setManufacturerData(0xFFFF, byteArrayOf(0), byteArrayOf(0)).build()
+            ) else null
+            scanner.startScan(filters, settings, callback)
 
             updateStatus("BLE SCANNING STARTED")
 
