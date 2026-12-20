@@ -53,6 +53,7 @@ import com.krish.phonefinder.ui.theme.PhoneFinderTheme
 import com.krish.phonefinder.data.LocationDatabase
 import com.krish.phonefinder.data.LocationRepository
 import com.krish.phonefinder.data.LocationEntity
+import com.krish.phonefinder.auth.AuthRepository
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,6 +110,10 @@ fun PhoneFinderApp() {
     var isDark by remember { mutableStateOf(true) }
 
     var selectedTab by remember { mutableStateOf("Home") }
+    val authRepository = remember { AuthRepository(context) }
+    var authLoading by remember { mutableStateOf(false) }
+    var authMessage by remember { mutableStateOf<String?>(null) }
+    var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
 
     var locationText by remember {
         mutableStateOf("Waiting for GPS")
@@ -782,6 +787,82 @@ fun PhoneFinderApp() {
 
             }
 
+            // ACCOUNT SCREEN
+            else if (selectedTab == "Account") {
+                val user = signedInUser
+                if (user != null) {
+                    PhoneFinderAccountScreen(
+                        name = user.optString("name"),
+                        email = user.optString("email"),
+                        onLogout = {
+                            authRepository.logout()
+                            signedInUser = null
+                            authMessage = "You have been signed out."
+                        },
+                        modifier = Modifier.padding(padding)
+                    )
+                } else {
+                    PhoneFinderAuthScreen(
+                        modifier = Modifier.padding(padding),
+                        loading = authLoading,
+                        message = authMessage,
+                        onLogin = { email, password ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try {
+                                    val result = authRepository.login(email, password)
+                                    signedInUser = result.optJSONObject("user")
+                                    authMessage = if (signedInUser != null) "Signed in successfully." else "Login response was incomplete."
+                                } catch (error: Exception) {
+                                    authMessage = error.message ?: "Unable to sign in. Check your connection."
+                                } finally { authLoading = false }
+                            }
+                        },
+                        onRequestSignupOtp = { email ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try { authMessage = authRepository.requestSignupOtp(email).optString("message") }
+                                catch (error: Exception) { authMessage = error.message ?: "Could not send verification code." }
+                                finally { authLoading = false }
+                            }
+                        },
+                        onVerifySignupOtp = { email, name, password, code ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try {
+                                    val result = authRepository.verifySignupOtp(email, name, password, code)
+                                    signedInUser = result.optJSONObject("user")
+                                    authMessage = if (signedInUser != null) "Account created successfully." else "Account response was incomplete."
+                                } catch (error: Exception) { authMessage = error.message ?: "Could not create account." }
+                                finally { authLoading = false }
+                            }
+                        },
+                        onRequestPasswordOtp = { email ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try { authMessage = authRepository.requestPasswordOtp(email).optString("message") }
+                                catch (error: Exception) { authMessage = error.message ?: "Could not send reset code." }
+                                finally { authLoading = false }
+                            }
+                        },
+                        onResetPassword = { email, code, newPassword ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try { authMessage = authRepository.resetPassword(email, code, newPassword).optString("message") }
+                                catch (error: Exception) { authMessage = error.message ?: "Could not reset password." }
+                                finally { authLoading = false }
+                            }
+                        },
+                        onContinueWithoutAccount = { selectedTab = "Home" }
+                    )
+                }
+            }
+
             // SETTINGS SCREEN
 
             else if (selectedTab == "Settings") {
@@ -791,6 +872,7 @@ fun PhoneFinderApp() {
                     onThemeChange = { isDark = it },
                     onOpenDevices = { selectedTab = "Devices" },
                     onOpenHistory = { selectedTab = "History" },
+                    onOpenAccount = { authMessage = null; selectedTab = "Account" },
                     modifier = Modifier.padding(padding)
                 )
 
