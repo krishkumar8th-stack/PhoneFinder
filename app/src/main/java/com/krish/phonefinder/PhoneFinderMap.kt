@@ -418,7 +418,7 @@ fun PhoneFinderMap(
                 currentMap.animateCamera(
                     CameraUpdateFactory.newLatLngZoom(
                         clickedMarker.position,
-                        17.0
+                        19.0
                     ),
                     700
                 )
@@ -434,7 +434,7 @@ fun PhoneFinderMap(
 
                 if (target != null) {
                     currentMap.animateCamera(
-                        CameraUpdateFactory.newLatLngZoom(target, 17.0),
+                        CameraUpdateFactory.newLatLngZoom(target, 19.0),
                         800
                     )
                     cameraInitialized = true
@@ -458,7 +458,7 @@ fun PhoneFinderMap(
                     separation > 1_000 -> 11.0
                     separation > 250 -> 13.0
                     separation > 50 -> 15.0
-                    else -> 17.0
+                    else -> 19.0
                 }
                 currentMap.animateCamera(
                     CameraUpdateFactory.newLatLngZoom(center, zoom),
