@@ -250,7 +250,7 @@ class LocationForegroundService : Service() {
 
     private fun stopTracking() {
 
-        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
+        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).remove(KEY_BEACON_TOKEN).apply()
         fusedLocationClient.removeLocationUpdates(locationCallback)
         runCatching { bleAdvertiser.stopAdvertising() }
 
