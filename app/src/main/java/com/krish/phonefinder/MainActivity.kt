@@ -529,7 +529,11 @@ fun PhoneFinderApp() {
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         ) == PackageManager.PERMISSION_GRANTED
 
+            val beaconPermissionAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED &&
+                 ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
             if (locationAllowed) {
+                if (!beaconPermissionAllowed) locationText = "Location tracking active; BLE beacon permission is needed for community finding."
                 startTrackingService()
             } else {
                 locationText = "Location permission denied"
@@ -568,13 +572,16 @@ fun PhoneFinderApp() {
                 Manifest.permission.ACCESS_COARSE_LOCATION
             )
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                permissionsToRequest.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+                permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !notificationGranted
             ) {
-                permissionsToRequest.add(
-                    Manifest.permission.POST_NOTIFICATIONS
-                )
+                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
             }
 
             trackingPermissionLauncher.launch(
