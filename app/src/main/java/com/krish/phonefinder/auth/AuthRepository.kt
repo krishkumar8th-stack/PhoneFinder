@@ -39,6 +39,10 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun getRelaySightings(deviceId: String): JSONObject = api.getRelaySightings(requireToken(), deviceId)
 
+    suspend fun queueRemoteAlarm(deviceId: String): JSONObject = api.queueRemoteAlarm(requireToken(), deviceId)
+
+    suspend fun pollRemoteAlarm(deviceId: String): JSONObject = api.pollRemoteAlarm(requireToken(), deviceId)
+
     suspend fun setLostMode(deviceId: String, active: Boolean): JSONObject =
         api.setLostMode(requireToken(), deviceId, active)
 
