@@ -826,13 +826,19 @@ fun PhoneFinderApp() {
                                 } finally { authLoading = false }
                             }
                         },
-                        onRequestSignupOtp = { email ->
+                        onRequestSignupOtp = { email, onResult ->
                             coroutineScope.launch {
                                 authLoading = true
                                 authMessage = null
-                                try { authMessage = authRepository.requestSignupOtp(email).optString("message") }
-                                catch (error: Exception) { authMessage = error.message ?: "Could not send verification code." }
-                                finally { authLoading = false }
+                                try {
+                                    val responseMessage = authRepository.requestSignupOtp(email).optString("message")
+                                    authMessage = responseMessage
+                                    onResult(true, responseMessage)
+                                } catch (error: Exception) {
+                                    val errorMessage = error.message ?: "Could not send verification code."
+                                    authMessage = errorMessage
+                                    onResult(false, errorMessage)
+                                } finally { authLoading = false }
                             }
                         },
                         onVerifySignupOtp = { email, name, password, code ->
@@ -847,13 +853,19 @@ fun PhoneFinderApp() {
                                 finally { authLoading = false }
                             }
                         },
-                        onRequestPasswordOtp = { email ->
+                        onRequestPasswordOtp = { email, onResult ->
                             coroutineScope.launch {
                                 authLoading = true
                                 authMessage = null
-                                try { authMessage = authRepository.requestPasswordOtp(email).optString("message") }
-                                catch (error: Exception) { authMessage = error.message ?: "Could not send reset code." }
-                                finally { authLoading = false }
+                                try {
+                                    val responseMessage = authRepository.requestPasswordOtp(email).optString("message")
+                                    authMessage = responseMessage
+                                    onResult(true, responseMessage)
+                                } catch (error: Exception) {
+                                    val errorMessage = error.message ?: "Could not send reset code."
+                                    authMessage = errorMessage
+                                    onResult(false, errorMessage)
+                                } finally { authLoading = false }
                             }
                         },
                         onResetPassword = { email, code, newPassword ->
