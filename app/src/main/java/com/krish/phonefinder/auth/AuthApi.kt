@@ -35,6 +35,8 @@ class AuthApi(
             .put("deviceId", deviceId).put("latitude", latitude)
             .put("longitude", longitude).put("source", source))
 
+    suspend fun clearLocations(token: String): JSONObject = authorized("api/locations", token, "DELETE", JSONObject())
+
     suspend fun getLocations(token: String): JSONObject =
         authorized("api/locations?limit=500", token, "GET")
 
