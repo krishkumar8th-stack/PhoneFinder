@@ -38,9 +38,9 @@ fun PhoneFinderAuthScreen(
     loading: Boolean = false,
     message: String? = null,
     onLogin: (email: String, password: String) -> Unit,
-    onRequestSignupOtp: (email: String) -> Unit,
+    onRequestSignupOtp: (email: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onVerifySignupOtp: (email: String, name: String, password: String, code: String) -> Unit,
-    onRequestPasswordOtp: (email: String) -> Unit,
+    onRequestPasswordOtp: (email: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onResetPassword: (email: String, code: String, newPassword: String) -> Unit,
     onContinueWithoutAccount: () -> Unit
 ) {
@@ -147,14 +147,20 @@ fun PhoneFinderAuthScreen(
                             "signup" -> if (!otpRequested) {
                                 if (name.isBlank()) localError = "Enter your name."
                                 else if (!validEmail()) localError = "Enter a valid email address."
-                                else if (validatePassword()) { otpRequested = true; onRequestSignupOtp(email.trim()) }
+                                else if (validatePassword()) onRequestSignupOtp(email.trim()) { success, responseMessage ->
+                                    if (success) { otpRequested = true; localError = null }
+                                    else localError = responseMessage ?: "Could not send verification code."
+                                }
                             } else {
                                 if (!code.matches(Regex("\\d{6}"))) localError = "Enter the 6-digit code."
                                 else if (validatePassword()) onVerifySignupOtp(email.trim(), name.trim(), password, code)
                             }
                             else -> if (!otpRequested) {
                                 if (!validEmail()) localError = "Enter a valid email address."
-                                else { otpRequested = true; onRequestPasswordOtp(email.trim()) }
+                                else onRequestPasswordOtp(email.trim()) { success, responseMessage ->
+                                    if (success) { otpRequested = true; localError = null }
+                                    else localError = responseMessage ?: "Could not send reset code."
+                                }
                             } else {
                                 if (!code.matches(Regex("\\d{6}"))) localError = "Enter the 6-digit code."
                                 else if (validatePassword()) onResetPassword(email.trim(), code, password)
@@ -195,7 +201,11 @@ fun PhoneFinderAuthScreen(
                     if (otpRequested) {
                         TextButton(onClick = {
                             localError = null
-                            if (page == "signup") onRequestSignupOtp(email.trim()) else onRequestPasswordOtp(email.trim())
+                            if (page == "signup") onRequestSignupOtp(email.trim()) { success, responseMessage ->
+                                if (!success) localError = responseMessage ?: "Could not resend verification code."
+                            } else onRequestPasswordOtp(email.trim()) { success, responseMessage ->
+                                if (!success) localError = responseMessage ?: "Could not resend reset code."
+                            }
                         }) { Text("Resend code", color = AuthMuted) }
                     }
                 }
