@@ -10,6 +10,7 @@ import android.util.Log
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class BleGattManager(context: Context) {
 
@@ -31,6 +32,7 @@ class BleGattManager(context: Context) {
         private const val TAG = "PhoneFinderGATT"
         private const val MAX_PACKET_SIZE = 20
         private const val MAX_QUEUE_SIZE = 30
+        private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 
     private var gattServer: BluetoothGattServer? = null
@@ -42,6 +44,12 @@ class BleGattManager(context: Context) {
 
     @Volatile
     private var isServerReady = false
+
+    private val serverPeers = ConcurrentHashMap<String, BluetoothDevice>()
+    private val notificationSubscribers = ConcurrentHashMap.newKeySet<String>()
+
+    @Volatile
+    private var notificationsEnabled = false
 
     private val writeQueue = ArrayDeque<ByteArray>()
     private var writeInProgress = false
@@ -106,6 +114,22 @@ class BleGattManager(context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun failClientConnection(gatt: BluetoothGatt, message: String) {
+        isClientConnected = false
+        notificationsEnabled = false
+        remoteCharacteristic = null
+        clearWriteQueue()
+
+        if (clientGatt === gatt) {
+            clientGatt = null
+        }
+
+        updateStatus(message)
+        runCatching { gatt.disconnect() }
+        runCatching { gatt.close() }
+    }
+
     // -------------------------------------------------
     // GATT SERVER CALLBACK
     // -------------------------------------------------
@@ -131,16 +155,23 @@ class BleGattManager(context: Context) {
             newState: Int
         ) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                serverPeers.remove(device.address)
+                notificationSubscribers.remove(device.address)
                 updateStatus("GATT SERVER CONNECTION ERROR: $status")
                 return
             }
 
             when (newState) {
-                BluetoothProfile.STATE_CONNECTED ->
+                BluetoothProfile.STATE_CONNECTED -> {
+                    serverPeers[device.address] = device
                     updateStatus("GATT SERVER: PHONE CONNECTED")
+                }
 
-                BluetoothProfile.STATE_DISCONNECTED ->
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    serverPeers.remove(device.address)
+                    notificationSubscribers.remove(device.address)
                     updateStatus("GATT SERVER: PHONE DISCONNECTED")
+                }
             }
         }
 
@@ -202,7 +233,43 @@ class BleGattManager(context: Context) {
                 )
             }
 
+            // A characteristic write confirms the peer connection.
+            serverPeers[device.address] = device
             receiveMessage(value)
+        }
+
+        override fun onDescriptorWriteRequest(
+            device: BluetoothDevice,
+            requestId: Int,
+            descriptor: BluetoothGattDescriptor,
+            preparedWrite: Boolean,
+            responseNeeded: Boolean,
+            offset: Int,
+            value: ByteArray
+        ) {
+            if (descriptor.uuid != CCCD_UUID || preparedWrite || offset != 0) {
+                if (responseNeeded) gattServer?.sendResponse(
+                    device, requestId, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null
+                )
+                return
+            }
+
+            when {
+                value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ->
+                    notificationSubscribers.add(device.address)
+                value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE) ->
+                    notificationSubscribers.remove(device.address)
+                else -> {
+                    if (responseNeeded) gattServer?.sendResponse(
+                        device, requestId, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null
+                    )
+                    return
+                }
+            }
+
+            if (responseNeeded) gattServer?.sendResponse(
+                device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null
+            )
         }
     }
 
@@ -219,6 +286,7 @@ class BleGattManager(context: Context) {
         ) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 isClientConnected = false
+                notificationsEnabled = false
                 remoteCharacteristic = null
                 clearWriteQueue()
 
@@ -235,6 +303,7 @@ class BleGattManager(context: Context) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     isClientConnected = true
+                    notificationsEnabled = false
                     updateStatus("GATT CLIENT CONNECTED")
 
                     val started = gatt.discoverServices()
@@ -245,6 +314,7 @@ class BleGattManager(context: Context) {
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     isClientConnected = false
+                    notificationsEnabled = false
                     remoteCharacteristic = null
                     clearWriteQueue()
 
@@ -264,15 +334,17 @@ class BleGattManager(context: Context) {
             status: Int
         ) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                updateStatus("GATT SERVICE DISCOVERY FAILED: $status")
+                failClientConnection(
+                    gatt,
+                    "GATT SERVICE DISCOVERY FAILED: $status"
+                )
                 return
             }
 
             val service = gatt.getService(SERVICE_UUID)
 
             if (service == null) {
-                remoteCharacteristic = null
-                updateStatus("PHONE FINDER SERVICE NOT FOUND")
+                failClientConnection(gatt, "PHONE FINDER SERVICE NOT FOUND")
                 return
             }
 
@@ -280,24 +352,70 @@ class BleGattManager(context: Context) {
                 service.getCharacteristic(CHARACTERISTIC_UUID)
 
             if (characteristic == null) {
-                remoteCharacteristic = null
-                updateStatus("PHONE FINDER CHARACTERISTIC NOT FOUND")
+                failClientConnection(
+                    gatt,
+                    "PHONE FINDER CHARACTERISTIC NOT FOUND"
+                )
                 return
             }
 
-            if (
-                characteristic.properties and
-                BluetoothGattCharacteristic.PROPERTY_WRITE == 0
-            ) {
-                remoteCharacteristic = null
-                updateStatus("REMOTE CHARACTERISTIC NOT WRITABLE")
+            val canWrite = characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+            val canNotify = characteristic.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
+            val cccd = characteristic.getDescriptor(CCCD_UUID)
+            if (!canWrite || !canNotify || cccd == null) {
+                failClientConnection(gatt, "REMOTE CHARACTERISTIC MISSING WRITE/NOTIFY")
                 return
             }
 
             remoteCharacteristic = characteristic
+            notificationsEnabled = false
+            if (!gatt.setCharacteristicNotification(characteristic, true)) {
+                failClientConnection(gatt, "NOTIFICATION SETUP FAILED")
+                return
+            }
 
+            val descriptorStarted = if (Build.VERSION.SDK_INT >= 33) {
+                gatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                @Suppress("DEPRECATION")
+                gatt.writeDescriptor(cccd)
+            }
+            if (!descriptorStarted) failClientConnection(gatt, "CCCD SUBSCRIPTION FAILED")
+        }
+
+        override fun onDescriptorWrite(
+            gatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int
+        ) {
+            if (descriptor.uuid != CCCD_UUID) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                failClientConnection(gatt, "CCCD WRITE FAILED: $status")
+                return
+            }
+            notificationsEnabled = true
             updateStatus("GATT READY: DATA EXCHANGE AVAILABLE")
             sendNextPacket()
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            if (characteristic.uuid == CHARACTERISTIC_UUID) {
+                characteristic.value?.let(::receiveMessage)
+            }
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray
+        ) {
+            if (characteristic.uuid == CHARACTERISTIC_UUID) receiveMessage(value)
         }
 
         override fun onCharacteristicWrite(
@@ -359,8 +477,14 @@ class BleGattManager(context: Context) {
 
             val characteristic = BluetoothGattCharacteristic(
                 CHARACTERISTIC_UUID,
-                BluetoothGattCharacteristic.PROPERTY_WRITE,
+                BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
                 BluetoothGattCharacteristic.PERMISSION_WRITE
+            )
+            characteristic.addDescriptor(
+                BluetoothGattDescriptor(
+                    CCCD_UUID,
+                    BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE
+                )
             )
 
             service.addCharacteristic(characteristic)
@@ -403,6 +527,7 @@ class BleGattManager(context: Context) {
             clientGatt = null
             remoteCharacteristic = null
             isClientConnected = false
+            notificationsEnabled = false
             clearWriteQueue()
 
             val device = adapter.getRemoteDevice(address)
@@ -484,7 +609,33 @@ class BleGattManager(context: Context) {
             return false
         }
 
-        return writeData(data)
+        var sent = false
+        if (isClientConnected && remoteCharacteristic != null) {
+            sent = writeData(data) || sent
+        }
+
+        val server = gattServer
+        val characteristic = server?.getService(SERVICE_UUID)?.getCharacteristic(CHARACTERISTIC_UUID)
+        if (server != null && characteristic != null) {
+            notificationSubscribers.toList().forEach { address ->
+                val peer = serverPeers[address] ?: return@forEach
+                try {
+                    val started = if (Build.VERSION.SDK_INT >= 33) {
+                        server.notifyCharacteristicChanged(peer, characteristic, false, data) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                    } else {
+                        @Suppress("DEPRECATION")
+                        characteristic.value = data
+                        @Suppress("DEPRECATION")
+                        server.notifyCharacteristicChanged(peer, characteristic, false)
+                    }
+                    if (started) sent = true else updateStatus("LOCATION NOTIFICATION FAILED")
+                } catch (e: Exception) {
+                    updateStatus("LOCATION NOTIFICATION ERROR: ${e.message}")
+                }
+            }
+        }
+        if (!sent) updateStatus("NO ACTIVE BLE DATA CHANNEL")
+        return sent
     }
 
     // -------------------------------------------------
@@ -617,8 +768,31 @@ class BleGattManager(context: Context) {
     // CONNECTION STATUS
     // -------------------------------------------------
 
+    // True on either side of the BLE link: GATT client or GATT server.
+    // Keep isConnected() client-only because sendLocation() writes through
+    // the client GATT; the server side receives data instead.
+    fun hasAnyConnection(): Boolean {
+        return (isClientConnected && remoteCharacteristic != null) || serverPeers.isNotEmpty()
+    }
+
+    fun isDeviceConnected(address: String): Boolean {
+        return address.isNotBlank() && (
+            (clientGatt?.device?.address == address && isClientConnected) || serverPeers.containsKey(address)
+        )
+    }
+
     fun isConnected(): Boolean {
         return isClientConnected && remoteCharacteristic != null
+    }
+
+    // Keep connected peers visible even when they disappear from scan results.
+    fun connectedDeviceAddresses(): List<String> {
+        val addresses = linkedSetOf<String>()
+        addresses.addAll(serverPeers.keys)
+        runCatching {
+            if (isClientConnected) clientGatt?.device?.address?.let(addresses::add)
+        }
+        return addresses.toList()
     }
 
     // -------------------------------------------------
@@ -633,6 +807,7 @@ class BleGattManager(context: Context) {
             clientGatt = null
             remoteCharacteristic = null
             isClientConnected = false
+            notificationsEnabled = false
 
             clearWriteQueue()
 
@@ -656,6 +831,8 @@ class BleGattManager(context: Context) {
             gattServer?.close()
             gattServer = null
             isServerReady = false
+            serverPeers.clear()
+            notificationSubscribers.clear()
 
             updateStatus("GATT SERVER STOPPED")
 

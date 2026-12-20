@@ -1,5 +1,11 @@
 package com.krish.phonefinder
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Color as AndroidColor
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -30,6 +38,8 @@ import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Icon
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -37,6 +47,71 @@ import org.maplibre.android.maps.MapView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
+private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
+    val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color
+    }
+
+    val pin = Path().apply {
+        moveTo(32f, 78f)
+        cubicTo(26f, 66f, 8f, 45f, 8f, 29f)
+        arcTo(8f, 5f, 56f, 53f, 180f, 180f, false)
+        cubicTo(56f, 45f, 38f, 66f, 32f, 78f)
+        close()
+    }
+    canvas.drawPath(pin, paint)
+
+    paint.color = AndroidColor.WHITE
+    canvas.drawCircle(32f, 29f, 9f, paint)
+
+    return IconFactory.getInstance(context).fromBitmap(bitmap)
+}
+
+private fun createCombinedPhoneMarkerIcon(context: Context): Icon {
+    val bitmap = Bitmap.createBitmap(88, 80, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    fun drawPin(centerX: Float, color: Int) {
+        paint.color = color
+        val pin = Path().apply {
+            moveTo(centerX, 78f)
+            cubicTo(centerX - 7f, 64f, centerX - 19f, 47f, centerX - 19f, 29f)
+            arcTo(centerX - 19f, 10f, centerX + 19f, 48f, 180f, 180f, false)
+            cubicTo(centerX + 19f, 47f, centerX + 7f, 64f, centerX, 78f)
+            close()
+        }
+        canvas.drawPath(pin, paint)
+        paint.color = AndroidColor.WHITE
+        canvas.drawCircle(centerX, 29f, 7f, paint)
+    }
+
+    drawPin(28f, AndroidColor.rgb(52, 120, 246))
+    drawPin(60f, AndroidColor.rgb(18, 184, 134))
+    return IconFactory.getInstance(context).fromBitmap(bitmap)
+}
+
+private fun distanceBetweenMeters(
+    latitude1: Double,
+    longitude1: Double,
+    latitude2: Double,
+    longitude2: Double
+): Double {
+    val earthRadius = 6_371_000.0
+    val dLat = Math.toRadians(latitude2 - latitude1)
+    val dLon = Math.toRadians(longitude2 - longitude1)
+    val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(latitude1)) *
+            kotlin.math.cos(Math.toRadians(latitude2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+    return earthRadius * 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+}
 
 private data class PlaceResult(
     val name: String,
@@ -148,7 +223,19 @@ fun PhoneFinderMap(
 
     var localMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
+    var combinedMarker by remember { mutableStateOf<Marker?>(null) }
+    var remoteCameraAdjusted by remember { mutableStateOf(false) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
+
+    val localMarkerIcon = remember(context) {
+        createPhoneMarkerIcon(context, AndroidColor.rgb(52, 120, 246))
+    }
+    val remoteMarkerIcon = remember(context) {
+        createPhoneMarkerIcon(context, AndroidColor.rgb(18, 184, 134))
+    }
+    val combinedMarkerIcon = remember(context) {
+        createCombinedPhoneMarkerIcon(context)
+    }
 
     var cameraInitialized by remember { mutableStateOf(false) }
 
@@ -169,6 +256,10 @@ fun PhoneFinderMap(
     } else {
         Color(0xFF172033)
     }
+
+    val hasPhoneLocation =
+        (localLatitude != null && localLongitude != null) ||
+                (remoteLatitude != null && remoteLongitude != null)
 
     DisposableEffect(mapView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -259,33 +350,67 @@ fun PhoneFinderMap(
             val currentMap = map ?: return@LaunchedEffect
             if (!styleLoaded) return@LaunchedEffect
 
-            if (localLatitude != null && localLongitude != null) {
-                val position = LatLng(localLatitude, localLongitude)
+            val hasLocal = localLatitude != null && localLongitude != null
+            val hasRemote = remoteLatitude != null && remoteLongitude != null
+            val phonesAreTogether = hasLocal && hasRemote &&
+                    distanceBetweenMeters(
+                        localLatitude!!, localLongitude!!,
+                        remoteLatitude!!, remoteLongitude!!
+                    ) < 20.0
 
-                if (localMarker == null) {
-                    localMarker = currentMap.addMarker(
+            if (phonesAreTogether) {
+                localMarker?.let { currentMap.removeMarker(it) }
+                remoteMarker?.let { currentMap.removeMarker(it) }
+                localMarker = null
+                remoteMarker = null
+
+                val sharedPosition = LatLng(
+                    (localLatitude!! + remoteLatitude!!) / 2.0,
+                    (localLongitude!! + remoteLongitude!!) / 2.0
+                )
+                if (combinedMarker == null) {
+                    combinedMarker = currentMap.addMarker(
                         MarkerOptions()
-                            .position(position)
-                            .title("My Phone")
-                            .snippet("This device")
+                            .position(sharedPosition)
+                            .title("Both phones are in this area")
+                            .snippet("Blue = My Phone  •  Green = Connected Phone")
+                            .icon(combinedMarkerIcon)
                     )
                 } else {
-                    localMarker?.position = position
+                    combinedMarker?.position = sharedPosition
                 }
-            }
+            } else {
+                combinedMarker?.let { currentMap.removeMarker(it) }
+                combinedMarker = null
 
-            if (remoteLatitude != null && remoteLongitude != null) {
-                val position = LatLng(remoteLatitude, remoteLongitude)
+                if (hasLocal) {
+                    val position = LatLng(localLatitude!!, localLongitude!!)
+                    if (localMarker == null) {
+                        localMarker = currentMap.addMarker(
+                            MarkerOptions()
+                                .position(position)
+                                .title("My Phone")
+                                .snippet("This device")
+                                .icon(localMarkerIcon)
+                        )
+                    } else {
+                        localMarker?.position = position
+                    }
+                }
 
-                if (remoteMarker == null) {
-                    remoteMarker = currentMap.addMarker(
-                        MarkerOptions()
-                            .position(position)
-                            .title("Connected Phone")
-                            .snippet("Location received through BLE")
-                    )
-                } else {
-                    remoteMarker?.position = position
+                if (hasRemote) {
+                    val position = LatLng(remoteLatitude!!, remoteLongitude!!)
+                    if (remoteMarker == null) {
+                        remoteMarker = currentMap.addMarker(
+                            MarkerOptions()
+                                .position(position)
+                                .title("Connected Phone")
+                                .snippet("Location received through BLE")
+                                .icon(remoteMarkerIcon)
+                        )
+                    } else {
+                        remoteMarker?.position = position
+                    }
                 }
             }
 
@@ -302,12 +427,8 @@ fun PhoneFinderMap(
 
             if (!cameraInitialized) {
                 val target = when {
-                    localLatitude != null && localLongitude != null ->
-                        LatLng(localLatitude, localLongitude)
-
-                    remoteLatitude != null && remoteLongitude != null ->
-                        LatLng(remoteLatitude, remoteLongitude)
-
+                    hasLocal -> LatLng(localLatitude!!, localLongitude!!)
+                    hasRemote -> LatLng(remoteLatitude!!, remoteLongitude!!)
                     else -> null
                 }
 
@@ -320,6 +441,32 @@ fun PhoneFinderMap(
                 }
             }
 
+            // When the second phone first reports its position, frame both
+            // phones instead of leaving the camera locked on the first marker.
+            if (hasLocal && hasRemote && !remoteCameraAdjusted) {
+                val separation = distanceBetweenMeters(
+                    localLatitude!!, localLongitude!!,
+                    remoteLatitude!!, remoteLongitude!!
+                )
+                val center = LatLng(
+                    (localLatitude!! + remoteLatitude!!) / 2.0,
+                    (localLongitude!! + remoteLongitude!!) / 2.0
+                )
+                val zoom = when {
+                    separation > 20_000 -> 7.0
+                    separation > 5_000 -> 9.0
+                    separation > 1_000 -> 11.0
+                    separation > 250 -> 13.0
+                    separation > 50 -> 15.0
+                    else -> 17.0
+                }
+                currentMap.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(center, zoom),
+                    900
+                )
+                remoteCameraAdjusted = true
+            }
+
             if (
                 isTracking &&
                 localLatitude != null &&
@@ -330,6 +477,40 @@ fun PhoneFinderMap(
                         LatLng(localLatitude, localLongitude)
                     ),
                     800
+                )
+            }
+        }
+
+        if (!isPreview && styleLoaded && !hasPhoneLocation) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 28.dp)
+                    .background(
+                        searchCardColor.copy(alpha = 0.97f),
+                        RoundedCornerShape(20.dp)
+                    )
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "⌖",
+                    color = Color(0xFF3478F6),
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "No phone locations yet",
+                    color = searchTextColor,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Get this phone's location or connect another phone to see its location on the map.",
+                    color = if (isDark) Color(0xFFADB9CA) else Color(0xFF64748B),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
                 )
             }
         }
@@ -529,7 +710,7 @@ fun PhoneFinderMap(
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MapControlButton("◎") {
+                MapControlButton("◎", "Center on my phone", isDark) {
                     if (localLatitude != null && localLongitude != null) {
                         map?.animateCamera(
                             CameraUpdateFactory.newLatLngZoom(
@@ -541,21 +722,21 @@ fun PhoneFinderMap(
                     }
                 }
 
-                MapControlButton("+") {
+                MapControlButton("+", "Zoom in", isDark) {
                     map?.animateCamera(
                         CameraUpdateFactory.zoomIn(),
                         250
                     )
                 }
 
-                MapControlButton("−") {
+                MapControlButton("−", "Zoom out", isDark) {
                     map?.animateCamera(
                         CameraUpdateFactory.zoomOut(),
                         250
                     )
                 }
 
-                MapControlButton("N") {
+                MapControlButton("N", "Reset map direction to north", isDark) {
                     map?.animateCamera(
                         CameraUpdateFactory.bearingTo(0.0),
                         400
@@ -610,23 +791,30 @@ fun PhoneFinderMap(
 @Composable
 private fun MapControlButton(
     label: String,
+    description: String,
+    isDark: Boolean,
     onClick: () -> Unit
 ) {
-    Box(
+    val buttonColor = if (isDark) Color(0xFF182438) else Color.White
+    val contentColor = if (isDark) Color(0xFFF3F6FC) else Color(0xFF17212B)
+    val outlineColor = if (isDark) Color(0xFF33445E) else Color(0xFFE4EAF2)
+    Surface(
         modifier = Modifier
-            .size(44.dp)
-            .background(
-                Color.White,
-                RoundedCornerShape(12.dp)
-            )
+            .size(46.dp)
+            .semantics { contentDescription = description }
             .clickable { onClick() },
-        contentAlignment = Alignment.Center
+        shape = RoundedCornerShape(15.dp),
+        color = buttonColor,
+        border = androidx.compose.foundation.BorderStroke(1.dp, outlineColor),
+        shadowElevation = 5.dp
     ) {
-        Text(
-            label,
-            color = Color(0xFF17212B),
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                color = contentColor,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }

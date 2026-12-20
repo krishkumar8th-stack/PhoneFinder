@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            PhoneFinderApp()
+            PhoneFinderEntry {
+                PhoneFinderApp()
+            }
         }
     }
 }
@@ -554,19 +556,21 @@ fun PhoneFinderApp() {
 
                 NavigationBar(
                     containerColor = card,
-                    contentColor = text
+                    contentColor = text,
+                    tonalElevation = 10.dp
                 ) {
 
                     listOf(
                         "Home" to "⌂",
                         "Devices" to "▣",
                         "Map" to "⌖",
-                        "Lost Mode" to "⬡",
+                        "Lost Mode" to "◈",
                         "History" to "◷",
                         "Settings" to "⚙"
                     ).forEach { (label, icon) ->
 
                         NavigationBarItem(
+                            modifier = Modifier.weight(1f),
                             selected = selectedTab == label,
 
                             onClick = {
@@ -579,8 +583,9 @@ fun PhoneFinderApp() {
 
                             label = {
                                 Text(
-                                    label,
-                                    fontSize = 10.sp,
+                                    if (label == "Lost Mode") "Lost" else label,
+                                    fontSize = 9.sp,
+                                    fontWeight = if (selectedTab == label) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1
                                 )
                             },
@@ -608,14 +613,16 @@ fun PhoneFinderApp() {
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    HistoryScreen(
+                    HistoryScreenV2(
                         locations = savedLocations,
                         isDark = isDark,
                         onClearHistory = {
                             coroutineScope.launch(Dispatchers.IO) {
                                 locationRepository.deleteAllLocations()
                             }
-                        }
+                        },
+                        onOpenMap = { selectedTab = "Map" },
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
 
@@ -632,27 +639,51 @@ fun PhoneFinderApp() {
                         .padding(padding)
                 ) {
 
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Text(
-                            "My Devices",
-                            color = text,
-                            fontSize = 25.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            "Discover and connect nearby phones",
-                            color = secondary,
-                            fontSize = 13.sp
-                        )
+                        Surface(
+                            modifier = Modifier.size(46.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            color = Blue.copy(alpha = 0.13f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("ᛒ", color = Blue, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Devices",
+                                color = text,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Discover and connect nearby phones",
+                                color = secondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Green.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                "BLE",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = Green,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     DevicesScreen(
+                        modifier = Modifier.weight(1f),
                         isDark = isDark,
                         onRemoteLocationReceived = { lat, lon ->
                             remoteLatitude = lat
@@ -677,43 +708,37 @@ fun PhoneFinderApp() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Text(
-                            "‹",
-                            color = text,
-                            fontSize = 34.sp,
+                        Surface(
                             modifier = Modifier
-                                .clickable {
-                                    selectedTab = "Home"
-                                }
-                                .padding(end = 14.dp)
-                        )
-
-                        Column(
-                            modifier = Modifier.weight(1f)
+                                .size(42.dp)
+                                .clickable { selectedTab = "Home" },
+                            shape = RoundedCornerShape(14.dp),
+                            color = card
                         ) {
-
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("‹", color = text, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "Live Map",
                                 color = text,
-                                fontSize = 20.sp,
+                                fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold
                             )
-
                             Text(
-                                if (isTracking) "Live tracking active"
-                                else "Map preview",
+                                if (isTracking) "Your location is updating"
+                                else "Your saved and connected locations",
                                 color = secondary,
-                                fontSize = 12.sp
+                                fontSize = 11.sp
                             )
                         }
-
                         StatusPill(
-                            if (isTracking) "● Live" else "Ready",
+                            if (isTracking) "● LIVE" else "MAP",
                             if (isTracking) Green else Blue
                         )
                     }
@@ -743,21 +768,15 @@ fun PhoneFinderApp() {
 
             else if (selectedTab == "Lost Mode") {
 
-                LostModeScreen(
+                LostPhoneScreen(
                     isDark = isDark,
                     isTracking = isTracking,
                     locationText = locationText,
                     latitude = latitude,
                     longitude = longitude,
-                    onStartTracking = {
-                        startTracking()
-                    },
-                    onStopTracking = {
-                        stopTracking()
-                    },
-                    onOpenMap = {
-                        selectedTab = "Map"
-                    },
+                    onStartTracking = { startTracking() },
+                    onStopTracking = { stopTracking() },
+                    onOpenMap = { selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
 
@@ -767,17 +786,11 @@ fun PhoneFinderApp() {
 
             else if (selectedTab == "Settings") {
 
-                SettingsScreen(
+                SettingsScreenV2(
                     isDark = isDark,
-                    onThemeChange = {
-                        isDark = it
-                    },
-                    onOpenDevices = {
-                        selectedTab = "Devices"
-                    },
-                    onOpenHistory = {
-                        selectedTab = "History"
-                    },
+                    onThemeChange = { isDark = it },
+                    onOpenDevices = { selectedTab = "Devices" },
+                    onOpenHistory = { selectedTab = "History" },
                     modifier = Modifier.padding(padding)
                 )
 
@@ -786,526 +799,23 @@ fun PhoneFinderApp() {
             // HOME SCREEN
 
             else {
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(background)
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-
-                    // HEADER
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Blue),
-
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "P",
-                                color = Color.White,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(Modifier.width(12.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                "Welcome back",
-                                color = secondary,
-                                fontSize = 13.sp
-                            )
-
-                            Text(
-                                "Phone Finder",
-                                color = text,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Text(
-                            if (isDark) "☀" else "☾",
-                            color = text,
-                            fontSize = 25.sp,
-
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    isDark = !isDark
-                                }
-                                .padding(10.dp)
-                        )
-                    }
-
-                    // DEVICE OVERVIEW CARD
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(card)
-                            .border(
-                                1.dp,
-                                Blue.copy(alpha = 0.22f),
-                                RoundedCornerShape(24.dp)
-                            )
-                            .padding(17.dp)
-                    ) {
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .background(Blue.copy(alpha = 0.15f)),
-
-                                contentAlignment = Alignment.Center
-                            ) {
-
-                                Text(
-                                    "▣",
-                                    color = Blue,
-                                    fontSize = 26.sp
-                                )
-                            }
-
-                            Spacer(Modifier.width(12.dp))
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-
-                                Text(
-                                    "My Device",
-                                    color = text,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-
-                                Text(
-                                    "Primary smartphone",
-                                    color = secondary,
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            StatusPill("● Online", Green)
-                        }
-
-                        Spacer(Modifier.height(18.dp))
-
-                        // MAP PREVIEW
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(175.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                        ) {
-
-                            PhoneFinderMap(
-                                localLatitude = latitude?.toDoubleOrNull(),
-                                localLongitude = longitude?.toDoubleOrNull(),
-                                remoteLatitude = remoteLatitude,
-                                remoteLongitude = remoteLongitude,
-                                isTracking = isTracking,
-                                isDark = isDark,
-                                isPreview = true,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable {
-                                        selectedTab = "Map"
-                                    }
-                            )
-
-                            Text(
-                                "⛶ Open Full Map",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(10.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Blue)
-                                    .clickable {
-                                        selectedTab = "Map"
-                                    }
-                                    .padding(
-                                        horizontal = 13.dp,
-                                        vertical = 9.dp
-                                    )
-                            )
-                        }
-
-                        Spacer(Modifier.height(17.dp))
-
-                        // BATTERY AND LOCATION STATUS
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-
-                                Text(
-                                    "⌖ Location",
-                                    color = secondary,
-                                    fontSize = 12.sp
-                                )
-
-                                Text(
-                                    locationText,
-                                    color = text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-
-                            Column(
-                                horizontalAlignment = Alignment.End
-                            ) {
-
-                                Text(
-                                    "Battery",
-                                    color = secondary,
-                                    fontSize = 12.sp
-                                )
-
-                                Text(
-                                    batteryPercent?.let { "$it%" } ?: "--",
-                                    color = text,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        if (latitude != null && longitude != null) {
-
-                            Spacer(Modifier.height(12.dp))
-
-                            Text(
-                                "Latitude: $latitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                            Text(
-                                "Longitude: $longitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        if (remoteLatitude != null && remoteLongitude != null) {
-
-                            Spacer(Modifier.height(10.dp))
-
-                            Text(
-                                "Connected phone location",
-                                color = Green,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Text(
-                                "Latitude: $remoteLatitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                            Text(
-                                "Longitude: $remoteLongitude",
-                                color = secondary,
-                                fontSize = 12.sp
-                            )
-
-                        } else {
-
-                            Spacer(Modifier.height(8.dp))
-
-                            Text(
-                                "Connected phone location not received yet",
-                                color = secondary,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        Spacer(Modifier.height(15.dp))
-
-                        Button(
-                            onClick = {
-                                requestLocation()
-                            },
-
-                            modifier = Modifier.fillMaxWidth(),
-
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Blue
-                            ),
-
-                            shape = RoundedCornerShape(15.dp)
-                        ) {
-
-                            Text(
-                                "Get Current Location",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        if (isTracking) {
-
-                            Spacer(Modifier.height(9.dp))
-
-                            Button(
-                                onClick = {
-                                    stopTracking()
-                                },
-
-                                modifier = Modifier.fillMaxWidth(),
-
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFFDC3545)
-                                ),
-
-                                shape = RoundedCornerShape(15.dp)
-                            ) {
-
-                                Text(
-                                    "Stop Live Tracking",
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-
-                    // QUICK ACTIONS
-
-                    Text(
-                        "Quick Actions",
-                        color = text,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-
-                        ActionCard(
-                            title = "Lost Mode",
-                            subtitle = "Protect your device",
-                            color = Color(0xFF9C3975),
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                selectedTab = "Lost Mode"
-                            }
-                        )
-
-                        ActionCard(
-                            title = if (isTracking) "Tracking Active"
-                            else "Live Tracking",
-
-                            subtitle = if (isTracking) "GPS is running"
-                            else "Locate your device",
-
-                            color = Blue,
-                            modifier = Modifier.weight(1f),
-
-                            onClick = {
-                                if (!isTracking) {
-                                    startTracking()
-                                } else {
-                                    selectedTab = "Map"
-                                }
-                            }
-                        )
-                    }
-
-                    // TRACKING STATUS
-
-                    Text(
-                        "Tracking Status",
-                        color = text,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-
-                        ChannelCard(
-                            "◎", "GPS",
-                            if (latitude != null) "Location ready"
-                            else "Waiting",
-                            if (latitude != null) Green else Blue,
-                            card, text, secondary,
-                            Modifier.weight(1f)
-                        )
-
-                        ChannelCard(
-                            "ᛒ", "Bluetooth",
-                            "Open Devices",
-                            Blue,
-                            card, text, secondary,
-                            Modifier
-                                .weight(1f)
-                                .clickable {
-                                    selectedTab = "Devices"
-                                }
-                        )
-
-                        ChannelCard(
-                            "⇄", "Offline Relay",
-                            "Unavailable",
-                            secondary,
-                            card, text, secondary,
-                            Modifier.weight(1f)
-                        )
-                    }
-
-                    // DEVICES SHORTCUT
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(19.dp))
-                            .background(card)
-                            .border(
-                                1.dp,
-                                Blue.copy(alpha = 0.15f),
-                                RoundedCornerShape(19.dp)
-                            )
-                            .clickable {
-                                selectedTab = "Devices"
-                            }
-                            .padding(17.dp),
-
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Box(
-                            modifier = Modifier
-                                .size(45.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Blue.copy(alpha = 0.14f)),
-
-                            contentAlignment = Alignment.Center
-                        ) {
-
-                            Text(
-                                "ᛒ",
-                                color = Blue,
-                                fontSize = 25.sp
-                            )
-                        }
-
-                        Spacer(Modifier.width(13.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                "Bluetooth Devices",
-                                color = text,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-
-                            Text(
-                                "Discover and connect nearby phones",
-                                color = secondary,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        Text(
-                            "›",
-                            color = Blue,
-                            fontSize = 27.sp
-                        )
-                    }
-
-                    // SETTINGS SHORTCUT
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(card)
-                            .clickable {
-                                selectedTab = "Settings"
-                            }
-                            .padding(16.dp),
-
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Text("⚙", fontSize = 25.sp)
-
-                        Spacer(Modifier.width(12.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                "App Settings",
-                                color = text,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Text(
-                                "Theme and app preferences",
-                                color = secondary,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        Text(
-                            "›",
-                            color = secondary,
-                            fontSize = 25.sp
-                        )
-                    }
-
-                    Text(
-                        "Phone Finder • Secure Device Protection",
-                        color = secondary,
-                        fontSize = 11.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    )
-                }
+                HomeDashboard(
+                    isDark = isDark,
+                    batteryPercent = batteryPercent,
+                    locationText = locationText,
+                    latitude = latitude?.toDoubleOrNull(),
+                    longitude = longitude?.toDoubleOrNull(),
+                    remoteLatitude = remoteLatitude,
+                    remoteLongitude = remoteLongitude,
+                    isTracking = isTracking,
+                    onToggleTheme = { isDark = !isDark },
+                    onGetCurrentLocation = { requestLocation() },
+                    onOpenMap = { selectedTab = "Map" },
+                    onOpenDevices = { selectedTab = "Devices" },
+                    onOpenLostMode = { selectedTab = "Lost Mode" },
+                    onOpenSettings = { selectedTab = "Settings" },
+                    modifier = Modifier.padding(padding)
+                )
             }
         }
     }
@@ -1495,6 +1005,11 @@ fun LostModeScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(20.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1572,6 +1087,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(22.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1636,6 +1156,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(22.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1675,6 +1200,11 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(card)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(22.dp)
+                )
                 .padding(18.dp)
         ) {
 
@@ -1833,6 +1363,11 @@ fun ActionCard(
             .height(108.dp)
             .clip(RoundedCornerShape(19.dp))
             .background(color)
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.18f),
+                RoundedCornerShape(19.dp)
+            )
             .clickable {
                 onClick()
             }
@@ -1879,7 +1414,7 @@ fun ChannelCard(
             .background(card)
             .border(
                 1.dp,
-                Blue.copy(alpha = 0.12f),
+                statusColor.copy(alpha = 0.22f),
                 RoundedCornerShape(16.dp)
             )
             .padding(10.dp),
@@ -1978,7 +1513,9 @@ fun HistoryScreen(
 
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFDC3545)
-                )
+                ),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
             ) {
 
                 Text(
@@ -1996,7 +1533,7 @@ fun HistoryScreen(
                         .background(card)
                         .border(
                             1.dp,
-                            Blue.copy(alpha = 0.2f),
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                             RoundedCornerShape(18.dp)
                         )
                         .padding(16.dp),
@@ -2051,6 +1588,11 @@ fun HistoryScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(card)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        RoundedCornerShape(18.dp)
+                    )
                     .padding(25.dp),
 
                 horizontalAlignment = Alignment.CenterHorizontally
