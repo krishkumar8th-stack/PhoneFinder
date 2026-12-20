@@ -63,6 +63,12 @@ class AuthApi(
     suspend fun getRelaySightings(token: String, deviceId: String): JSONObject =
         authorized("api/relay/sightings/$deviceId", token, "GET")
 
+    suspend fun queueRemoteAlarm(token: String, deviceId: String): JSONObject =
+        authorized("api/relay/alarm/$deviceId", token, "POST", JSONObject())
+
+    suspend fun pollRemoteAlarm(token: String, deviceId: String): JSONObject =
+        authorized("api/relay/alarm/$deviceId/pending", token, "GET")
+
     suspend fun setLostMode(token: String, deviceId: String, active: Boolean): JSONObject =
         authorized("api/lost-mode/$deviceId", token, "PUT", JSONObject().put("isActive", active))
 
