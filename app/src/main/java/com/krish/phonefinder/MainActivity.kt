@@ -114,12 +114,19 @@ fun PhoneFinderApp() {
     var authLoading by remember { mutableStateOf(false) }
     var authMessage by remember { mutableStateOf<String?>(null) }
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var hasEnteredApp by remember { mutableStateOf(false) }
+    var isGuest by remember { mutableStateOf(false) }
+    var sessionChecked by remember { mutableStateOf(false) }
 
     LaunchedEffect(authRepository) {
         if (authRepository.hasSession()) {
             runCatching { authRepository.currentUser()?.optJSONObject("user") }
-                .onSuccess { restoredUser -> signedInUser = restoredUser }
+                .onSuccess { restoredUser ->
+                    signedInUser = restoredUser
+                    hasEnteredApp = restoredUser != null
+                }
         }
+        sessionChecked = true
     }
 
     var locationText by remember {
@@ -561,6 +568,96 @@ fun PhoneFinderApp() {
 
     PhoneFinderTheme(darkTheme = isDark) {
 
+        if (!sessionChecked) {
+            Box(Modifier.fillMaxSize().background(DarkBackground), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Blue)
+            }
+        } else if (!hasEnteredApp) {
+            PhoneFinderAuthScreen(
+                loading = authLoading,
+                message = authMessage,
+                onLogin = { email, password ->
+                    coroutineScope.launch {
+                        authLoading = true
+                        authMessage = null
+                        try {
+                            val result = authRepository.login(email, password)
+                            val user = result.optJSONObject("user")
+                            if (user != null) {
+                                signedInUser = user
+                                isGuest = false
+                                hasEnteredApp = true
+                                selectedTab = "Home"
+                            } else authMessage = "Login response was incomplete."
+                        } catch (error: Exception) {
+                            authMessage = error.message ?: "Unable to sign in. Check your connection."
+                        } finally { authLoading = false }
+                    }
+                },
+                onRequestSignupOtp = { email, onResult ->
+                    coroutineScope.launch {
+                        authLoading = true
+                        authMessage = null
+                        try {
+                            val msg = authRepository.requestSignupOtp(email).optString("message")
+                            authMessage = msg
+                            onResult(true, msg)
+                        } catch (error: Exception) {
+                            val msg = error.message ?: "Could not send verification code."
+                            authMessage = msg
+                            onResult(false, msg)
+                        } finally { authLoading = false }
+                    }
+                },
+                onVerifySignupOtp = { email, name, password, code ->
+                    coroutineScope.launch {
+                        authLoading = true
+                        authMessage = null
+                        try {
+                            val result = authRepository.verifySignupOtp(email, name, password, code)
+                            val user = result.optJSONObject("user")
+                            if (user != null) {
+                                signedInUser = user
+                                isGuest = false
+                                hasEnteredApp = true
+                                selectedTab = "Home"
+                            } else authMessage = "Account response was incomplete."
+                        } catch (error: Exception) {
+                            authMessage = error.message ?: "Could not create account."
+                        } finally { authLoading = false }
+                    }
+                },
+                onRequestPasswordOtp = { email, onResult ->
+                    coroutineScope.launch {
+                        authLoading = true
+                        authMessage = null
+                        try {
+                            val msg = authRepository.requestPasswordOtp(email).optString("message")
+                            authMessage = msg
+                            onResult(true, msg)
+                        } catch (error: Exception) {
+                            val msg = error.message ?: "Could not send reset code."
+                            authMessage = msg
+                            onResult(false, msg)
+                        } finally { authLoading = false }
+                    }
+                },
+                onResetPassword = { email, code, newPassword ->
+                    coroutineScope.launch {
+                        authLoading = true
+                        try { authMessage = authRepository.resetPassword(email, code, newPassword).optString("message") }
+                        catch (error: Exception) { authMessage = error.message ?: "Could not reset password." }
+                        finally { authLoading = false }
+                    }
+                },
+                onContinueWithoutAccount = {
+                    isGuest = true
+                    hasEnteredApp = true
+                    selectedTab = "Home"
+                    authMessage = null
+                }
+            )
+        } else {
         Scaffold(
             containerColor = background,
 
@@ -572,14 +669,18 @@ fun PhoneFinderApp() {
                     tonalElevation = 10.dp
                 ) {
 
-                    listOf(
+                    (if (isGuest) listOf(
+                        "Home" to "⌂",
+                        "Devices" to "▣",
+                        "Account" to "♙"
+                    ) else listOf(
                         "Home" to "⌂",
                         "Devices" to "▣",
                         "Map" to "⌖",
                         "Lost Mode" to "◈",
                         "History" to "◷",
                         "Settings" to "⚙"
-                    ).forEach { (label, icon) ->
+                    )).forEach { (label, icon) ->
 
                         NavigationBarItem(
                             modifier = Modifier.weight(1f),
@@ -918,6 +1019,7 @@ fun PhoneFinderApp() {
                     modifier = Modifier.padding(padding)
                 )
             }
+        }
         }
     }
 }
