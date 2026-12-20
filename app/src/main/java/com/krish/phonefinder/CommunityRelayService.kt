@@ -59,7 +59,8 @@ class CommunityRelayService : Service() {
             scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
             if (!scanner.isCurrentlyScanning()) scanner.startScanning(
                 onDeviceFound = { _, _ -> },
-                onError = { message -> Log.w(TAG, "Relay scan: $message") }
+                onError = { message -> Log.w(TAG, "Relay scan: $message") },
+                relayOnly = true
             )
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start relay service", error)
