@@ -20,17 +20,24 @@ app.use(cors({
 app.use(express.json({ limit: "20kb" }));
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "phone-finder-api" }));
-const apiLimiter = rateLimit({
+const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  message: { message: "Too many requests. Please try again later." }
+  message: { message: "Too many authentication attempts. Please try again later." }
 });
-app.use("/api/auth", apiLimiter, authRoutes);
-app.use("/api/devices", apiLimiter, deviceRoutes);
-app.use("/api/locations", apiLimiter, locationRoutes);
-app.use("/api/lost-mode", apiLimiter, lostModeRoutes);
+const cloudApiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 180,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Cloud sync is temporarily rate limited. Please try again shortly." }
+});
+app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/devices", cloudApiLimiter, deviceRoutes);
+app.use("/api/locations", cloudApiLimiter, locationRoutes);
+app.use("/api/lost-mode", cloudApiLimiter, lostModeRoutes);
 
 app.use((req, res) => res.status(404).json({ message: "Route not found." }));
 app.use((error, _req, res, _next) => {
