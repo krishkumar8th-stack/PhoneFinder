@@ -13,9 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -23,12 +23,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val AuthNavy = Color(0xFF080F1E)
-private val AuthPanel = Color(0xFF111D31)
-private val AuthBlue = Color(0xFF4C8DFF)
-private val AuthMuted = Color(0xFF9AAAC2)
+private val AuthBackground = Color(0xFF0A1220)
+private val AuthSurface = Color(0xFF111D2E)
+private val AuthFieldSurface = Color(0xFF0D1828)
+private val AuthAccent = Color(0xFF5B91F5)
+private val AuthText = Color(0xFFF3F6FC)
+private val AuthSecondary = Color(0xFF9BAAC0)
+private val AuthError = Color(0xFFFF9292)
 
-/** Email/password authentication without email OTP. */
+/**
+ * Product-style sign-in and account creation screen.
+ * Authentication uses email + password; no email OTP flow is shown here.
+ */
 @Composable
 fun PhoneFinderAuthScreen(
     modifier: Modifier = Modifier,
@@ -38,119 +44,264 @@ fun PhoneFinderAuthScreen(
     onSignup: (name: String, email: String, password: String) -> Unit,
     onContinueWithoutAccount: () -> Unit
 ) {
-    var page by remember { mutableStateOf("login") }
+    var isSignup by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
+    var hideServerMessage by remember { mutableStateOf(false) }
 
-    fun validEmail() = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
-    fun validatePassword(): Boolean {
-        if (password.length !in 8..72) {
-            localError = "Password must contain 8–72 characters."
-            return false
+    fun emailIsValid(): Boolean =
+        android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+
+    fun submit() {
+        localError = null
+        hideServerMessage = false
+        val cleanEmail = email.trim()
+
+        if (isSignup && name.trim().isEmpty()) {
+            localError = "Please enter your name."
+            return
         }
-        return true
+        if (!emailIsValid()) {
+            localError = "Check the email address and try again."
+            return
+        }
+        if (password.length < 8 || password.length > 72) {
+            localError = "Use a password between 8 and 72 characters."
+            return
+        }
+
+        if (isSignup) onSignup(name.trim(), cleanEmail, password)
+        else onLogin(cleanEmail, password)
     }
 
     Box(
-        modifier = modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF101F3A), AuthNavy, Color(0xFF070B14)))
-        )
+        modifier = modifier
+            .fillMaxSize()
+            .background(AuthBackground)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 25.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier.size(76.dp).clip(RoundedCornerShape(24.dp))
-                    .background(AuthBlue.copy(alpha = .16f))
-                    .border(1.dp, AuthBlue.copy(alpha = .45f), RoundedCornerShape(24.dp)),
-                contentAlignment = Alignment.Center
+            Spacer(Modifier.height(12.dp))
+
+            // Compact brand header: recognisable without a decorative splash screen.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Text("⌖", color = AuthBlue, fontSize = 42.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(AuthAccent.copy(alpha = .15f))
+                        .border(1.dp, AuthAccent.copy(alpha = .5f), RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("PF", color = AuthAccent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.width(11.dp))
+                Column {
+                    Text("PHONE FINDER", color = AuthText, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("YOUR DEVICE COMPANION", color = AuthSecondary, fontSize = 8.sp, letterSpacing = 1.35.sp)
+                }
             }
-            Spacer(Modifier.height(16.dp))
-            Text("PHONE FINDER", color = Color.White, fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(24.dp))
+
+            Spacer(Modifier.height(42.dp))
+
             Text(
-                if (page == "signup") "Create your account" else "Welcome back",
-                color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                if (isSignup) "Create your account" else "Welcome back",
+                modifier = Modifier.fillMaxWidth(),
+                color = AuthText,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Start
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                if (page == "signup") "Create an account with your email and password."
-                else "Sign in to access your connected-device account.",
-                color = AuthMuted, fontSize = 13.sp, textAlign = TextAlign.Center
+                if (isSignup) "Set up an account to keep your devices connected."
+                else "Sign in to manage your connected devices.",
+                modifier = Modifier.fillMaxWidth(),
+                color = AuthSecondary,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+                textAlign = TextAlign.Start
             )
+
             Spacer(Modifier.height(26.dp))
 
             Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-                    .background(AuthPanel.copy(alpha = .96f))
-                    .border(1.dp, Color.White.copy(alpha = .09f), RoundedCornerShape(26.dp))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(21.dp))
+                    .background(AuthSurface)
+                    .border(1.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(21.dp))
+                    .padding(19.dp),
+                verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
-                if (page == "signup") AuthField(name, { name = it }, "Your name")
-                AuthField(email, { email = it }, "Email address", keyboard = KeyboardType.Email)
+                if (isSignup) {
+                    AuthField(
+                        value = name,
+                        onValueChange = { name = it; localError = null; hideServerMessage = true },
+                        label = "Full name",
+                        keyboard = KeyboardType.Text,
+                        capitalization = KeyboardCapitalization.Words
+                    )
+                }
+
                 AuthField(
-                    password, { password = it }, "Password", keyboard = KeyboardType.Password,
+                    value = email,
+                    onValueChange = { email = it; localError = null; hideServerMessage = true },
+                    label = "Email address",
+                    keyboard = KeyboardType.Email,
+                    capitalization = KeyboardCapitalization.None
+                )
+
+                AuthField(
+                    value = password,
+                    onValueChange = { password = it; localError = null; hideServerMessage = true },
+                    label = "Password",
+                    keyboard = KeyboardType.Password,
                     visual = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailing = {
-                        TextButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Text(if (passwordVisible) "HIDE" else "SHOW", color = AuthBlue, fontSize = 10.sp)
+                        TextButton(
+                            onClick = { passwordVisible = !passwordVisible },
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                if (passwordVisible) "HIDE" else "SHOW",
+                                color = AuthAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 )
 
-                val errorText = localError ?: message
-                if (!errorText.isNullOrBlank()) {
-                    Text(errorText, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+                val visibleMessage = localError ?: if (hideServerMessage) null else message
+                if (!visibleMessage.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AuthError.copy(alpha = .09f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("!", color = AuthError, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Spacer(Modifier.width(9.dp))
+                        Text(visibleMessage, color = AuthError, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
                 }
 
                 Button(
-                    onClick = {
-                        localError = null
-                        if (!validEmail()) localError = "Enter a valid email address."
-                        else if (!validatePassword()) Unit
-                        else if (page == "signup") {
-                            if (name.isBlank()) localError = "Enter your name."
-                            else onSignup(name.trim(), email.trim(), password)
-                        } else onLogin(email.trim(), password)
-                    },
+                    onClick = ::submit,
                     enabled = !loading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(15.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AuthBlue)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(53.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AuthAccent,
+                        disabledContainerColor = AuthAccent.copy(alpha = .55f)
+                    )
                 ) {
-                    if (loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                    else Text(if (page == "login") "Sign In" else "Create Account", fontWeight = FontWeight.Bold)
+                    if (loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(19.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            if (isSignup) "Create account" else "Sign in",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
-                TextButton(onClick = {
-                    page = if (page == "login") "signup" else "login"
-                    password = ""
-                    localError = null
-                }) {
-                    Text(if (page == "login") "Create new account" else "Back to sign in", color = AuthBlue)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (isSignup) "Already have an account?" else "New to Phone Finder?",
+                        color = AuthSecondary,
+                        fontSize = 12.sp
+                    )
+                    TextButton(
+                        onClick = {
+                            isSignup = !isSignup
+                            localError = null
+                            hideServerMessage = true
+                            password = ""
+                            passwordVisible = false
+                        },
+                        enabled = !loading,
+                        contentPadding = PaddingValues(start = 5.dp, end = 5.dp)
+                    ) {
+                        Text(
+                            if (isSignup) "Sign in" else "Create account",
+                            color = AuthAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
+
+            Spacer(Modifier.height(23.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = .12f))
+                Text("  OR  ", color = AuthSecondary, fontSize = 10.sp, letterSpacing = 1.sp)
+                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = .12f))
+            }
+
+            Spacer(Modifier.height(13.dp))
+
+            OutlinedButton(
+                onClick = onContinueWithoutAccount,
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(13.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .18f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthText)
+            ) {
+                Text("Continue as guest", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+
+            Spacer(Modifier.height(11.dp))
+            Text(
+                "Guest mode includes basic Bluetooth discovery and connection. Sign in for Map, Lost Mode and History.",
+                modifier = Modifier.fillMaxWidth(),
+                color = AuthSecondary.copy(alpha = .85f),
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                textAlign = TextAlign.Center
+            )
 
             Spacer(Modifier.height(22.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF35C995)))
-                Spacer(Modifier.width(8.dp))
-                Text("SECURE  •  PRIVATE  •  CONSENT-BASED", color = AuthMuted, fontSize = 9.sp, letterSpacing = 1.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            TextButton(onClick = onContinueWithoutAccount) {
-                Text("Continue as Guest", color = AuthMuted, fontSize = 13.sp)
-            }
-            Text("Guest access: basic Bluetooth discovery and connection. Sign in to unlock Map, Lost Mode, History and account features.", color = AuthMuted.copy(alpha = .75f), fontSize = 11.sp, textAlign = TextAlign.Center)
+            Text(
+                "PHONE FINDER  •  DEVICE DISCOVERY",
+                color = AuthSecondary.copy(alpha = .65f),
+                fontSize = 9.sp,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -161,6 +312,7 @@ private fun AuthField(
     onValueChange: (String) -> Unit,
     label: String,
     keyboard: KeyboardType = KeyboardType.Text,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     visual: VisualTransformation = VisualTransformation.None,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -170,22 +322,26 @@ private fun AuthField(
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboard,
+            capitalization = capitalization,
+            autoCorrect = keyboard == KeyboardType.Text
+        ),
         visualTransformation = visual,
         trailingIcon = trailing,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-            focusedContainerColor = AuthPanel,
-            unfocusedContainerColor = AuthPanel,
-            disabledContainerColor = AuthPanel,
-            errorContainerColor = AuthPanel,
-            focusedBorderColor = AuthBlue,
-            unfocusedBorderColor = Color.White.copy(alpha = .18f),
-            focusedLabelColor = AuthBlue,
-            unfocusedLabelColor = AuthMuted,
-            cursorColor = AuthBlue
+            focusedTextColor = AuthText,
+            unfocusedTextColor = AuthText,
+            focusedContainerColor = AuthFieldSurface,
+            unfocusedContainerColor = AuthFieldSurface,
+            disabledContainerColor = AuthFieldSurface,
+            errorContainerColor = AuthFieldSurface,
+            focusedBorderColor = AuthAccent,
+            unfocusedBorderColor = Color.White.copy(alpha = .15f),
+            focusedLabelColor = AuthAccent,
+            unfocusedLabelColor = AuthSecondary,
+            cursorColor = AuthAccent
         )
     )
 }
