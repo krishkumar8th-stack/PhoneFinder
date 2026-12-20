@@ -69,6 +69,16 @@ Returns a JWT token and basic user profile.
 - Generic OTP request responses reduce account/email enumeration.
 - Never commit `.env`, API keys, database credentials or JWT secrets.
 
+## Android API URL configuration
+
+The Android client reads `PHONE_FINDER_API_BASE_URL` from a Gradle project property. Once the backend is deployed with HTTPS, add this line to your **local** Gradle user properties file (do not commit it):
+
+```properties
+PHONE_FINDER_API_BASE_URL=https://your-real-api-host/
+```
+
+The API host must be the real deployed HTTPS host. The repository intentionally has no fake/default production URL. Until configured and deployed, account requests from the app will show a configuration error; local BLE and GPS functions remain available.
+
 ## Important before Android integration
 This is the first authentication milestone, not the complete cloud-sync backend. The Android app is not yet wired to these endpoints. Device pairing, consent-based location sync, location history APIs, production deployment, verified email domain, and end-to-end Android tests are separate follow-up work. Keep local BLE and local location history usable if the network or cloud API is unavailable.
 
