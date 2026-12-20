@@ -135,7 +135,7 @@ fun PhoneFinderApp() {
                     val item = history.optJSONObject(index) ?: return@mapNotNull null
                     val timestamp = runCatching { java.time.Instant.parse(item.optString("recordedAt")).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
                     val stableId = item.optString("_id").hashCode().toLong()
-                    LocationEntity(id = -(kotlin.math.abs(stableId).coerceAtMost(Int.MAX_VALUE - 1).toInt() + 1), latitude = item.optDouble("latitude"), longitude = item.optDouble("longitude"), timestamp = timestamp)
+                    LocationEntity(id = -(kotlin.math.abs(stableId).coerceAtMost((Int.MAX_VALUE - 1).toLong()).toInt() + 1), latitude = item.optDouble("latitude"), longitude = item.optDouble("longitude"), timestamp = timestamp)
                 }
             }
         } catch (error: Exception) {
