@@ -22,6 +22,8 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun getLocations(): JSONObject = api.getLocations(requireToken())
 
+    suspend fun clearLocations(): JSONObject = api.clearLocations(requireToken())
+
     suspend fun setLostMode(deviceId: String, active: Boolean): JSONObject =
         api.setLostMode(requireToken(), deviceId, active)
 
