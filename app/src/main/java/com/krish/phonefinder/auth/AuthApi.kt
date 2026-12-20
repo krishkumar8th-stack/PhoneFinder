@@ -24,6 +24,45 @@ class AuthApi(
     suspend fun login(email: String, password: String) =
         post("api/auth/login", JSONObject().put("email", email).put("password", password))
 
+
+    suspend fun registerDevice(token: String, deviceKey: String, deviceName: String, manufacturer: String, model: String): JSONObject =
+        authorized("api/devices/register", token, "POST", JSONObject()
+            .put("deviceKey", deviceKey).put("deviceName", deviceName)
+            .put("manufacturer", manufacturer).put("model", model))
+
+    suspend fun uploadLocation(token: String, deviceId: String, latitude: Double, longitude: Double, source: String): JSONObject =
+        authorized("api/locations", token, "POST", JSONObject()
+            .put("deviceId", deviceId).put("latitude", latitude)
+            .put("longitude", longitude).put("source", source))
+
+    suspend fun getLocations(token: String): JSONObject =
+        authorized("api/locations?limit=500", token, "GET")
+
+    suspend fun setLostMode(token: String, deviceId: String, active: Boolean): JSONObject =
+        authorized("api/lost-mode/$deviceId", token, "PUT", JSONObject().put("isActive", active))
+
+    suspend fun getLostMode(token: String, deviceId: String): JSONObject =
+        authorized("api/lost-mode/$deviceId", token, "GET")
+
+    suspend fun changePassword(token: String, currentPassword: String, newPassword: String): JSONObject =
+        authorized("api/auth/password", token, "PUT", JSONObject()
+            .put("currentPassword", currentPassword).put("newPassword", newPassword))
+
+    suspend fun deleteAccount(token: String, password: String): JSONObject =
+        authorized("api/auth/account", token, "DELETE", JSONObject().put("password", password))
+
+    private suspend fun authorized(path: String, token: String, method: String, payload: JSONObject? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val builder = Request.Builder().url(endpoint(path)).header("Authorization", "Bearer $token")
+            when (method) {
+                "POST" -> builder.post(payload!!.toString().toRequestBody(jsonType))
+                "PUT" -> builder.put(payload!!.toString().toRequestBody(jsonType))
+                "DELETE" -> builder.delete(payload!!.toString().toRequestBody(jsonType))
+                else -> builder.get()
+            }
+            execute(builder.build())
+        }
+
     suspend fun currentUser(token: String): JSONObject = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(endpoint("api/auth/me"))
             .header("Authorization", "Bearer $token").get().build()
