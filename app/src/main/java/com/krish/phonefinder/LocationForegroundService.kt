@@ -57,10 +57,8 @@ class LocationForegroundService : Service() {
                             )
                         )
 
-                        Log.d(
-                            TAG,
-                            "Location saved: ${location.latitude}, ${location.longitude}"
-                        )
+                        // Never write precise user coordinates to Logcat.
+                        Log.d(TAG, "Location sample saved locally")
 
                     } catch (e: Exception) {
                         Log.e(TAG, "Database save failed", e)
