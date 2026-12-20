@@ -115,6 +115,13 @@ fun PhoneFinderApp() {
     var authMessage by remember { mutableStateOf<String?>(null) }
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
 
+    LaunchedEffect(authRepository) {
+        if (authRepository.hasSession()) {
+            runCatching { authRepository.currentUser()?.optJSONObject("user") }
+                .onSuccess { restoredUser -> signedInUser = restoredUser }
+        }
+    }
+
     var locationText by remember {
         mutableStateOf("Waiting for GPS")
     }
