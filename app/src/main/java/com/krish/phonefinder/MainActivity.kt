@@ -613,14 +613,16 @@ fun PhoneFinderApp() {
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    HistoryScreen(
+                    HistoryScreenV2(
                         locations = savedLocations,
                         isDark = isDark,
                         onClearHistory = {
                             coroutineScope.launch(Dispatchers.IO) {
                                 locationRepository.deleteAllLocations()
                             }
-                        }
+                        },
+                        onOpenMap = { selectedTab = "Map" },
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
 
