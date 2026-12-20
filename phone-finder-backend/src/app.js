@@ -3,6 +3,9 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import authRoutes from "./routes/auth.js";
+import deviceRoutes from "./routes/devices.js";
+import locationRoutes from "./routes/locations.js";
+import lostModeRoutes from "./routes/lostMode.js";
 
 const app = express();
 // Render runs behind one trusted reverse proxy. This lets express-rate-limit
@@ -17,13 +20,17 @@ app.use(cors({
 app.use(express.json({ limit: "20kb" }));
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "phone-finder-api" }));
-app.use("/api/auth", rateLimit({
+const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { message: "Too many requests. Please try again later." }
-}), authRoutes);
+});
+app.use("/api/auth", apiLimiter, authRoutes);
+app.use("/api/devices", apiLimiter, deviceRoutes);
+app.use("/api/locations", apiLimiter, locationRoutes);
+app.use("/api/lost-mode", apiLimiter, lostModeRoutes);
 
 app.use((req, res) => res.status(404).json({ message: "Route not found." }));
 app.use((error, _req, res, _next) => {
