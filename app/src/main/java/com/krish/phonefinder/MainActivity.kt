@@ -594,27 +594,12 @@ fun PhoneFinderApp() {
                         } finally { authLoading = false }
                     }
                 },
-                onRequestSignupOtp = { email, onResult ->
+                onSignup = { name, email, password ->
                     coroutineScope.launch {
                         authLoading = true
                         authMessage = null
                         try {
-                            val msg = authRepository.requestSignupOtp(email).optString("message")
-                            authMessage = msg
-                            onResult(true, msg)
-                        } catch (error: Exception) {
-                            val msg = error.message ?: "Could not send verification code."
-                            authMessage = msg
-                            onResult(false, msg)
-                        } finally { authLoading = false }
-                    }
-                },
-                onVerifySignupOtp = { email, name, password, code ->
-                    coroutineScope.launch {
-                        authLoading = true
-                        authMessage = null
-                        try {
-                            val result = authRepository.verifySignupOtp(email, name, password, code)
+                            val result = authRepository.signup(name, email, password)
                             val user = result.optJSONObject("user")
                             if (user != null) {
                                 signedInUser = user
@@ -625,29 +610,6 @@ fun PhoneFinderApp() {
                         } catch (error: Exception) {
                             authMessage = error.message ?: "Could not create account."
                         } finally { authLoading = false }
-                    }
-                },
-                onRequestPasswordOtp = { email, onResult ->
-                    coroutineScope.launch {
-                        authLoading = true
-                        authMessage = null
-                        try {
-                            val msg = authRepository.requestPasswordOtp(email).optString("message")
-                            authMessage = msg
-                            onResult(true, msg)
-                        } catch (error: Exception) {
-                            val msg = error.message ?: "Could not send reset code."
-                            authMessage = msg
-                            onResult(false, msg)
-                        } finally { authLoading = false }
-                    }
-                },
-                onResetPassword = { email, code, newPassword ->
-                    coroutineScope.launch {
-                        authLoading = true
-                        try { authMessage = authRepository.resetPassword(email, code, newPassword).optString("message") }
-                        catch (error: Exception) { authMessage = error.message ?: "Could not reset password." }
-                        finally { authLoading = false }
                     }
                 },
                 onContinueWithoutAccount = {
@@ -935,60 +897,22 @@ fun PhoneFinderApp() {
                                 } finally { authLoading = false }
                             }
                         },
-                        onRequestSignupOtp = { email, onResult ->
+                        onSignup = { name, email, password ->
                             coroutineScope.launch {
                                 authLoading = true
                                 authMessage = null
                                 try {
-                                    val responseMessage = authRepository.requestSignupOtp(email).optString("message")
-                                    authMessage = responseMessage
-                                    onResult(true, responseMessage)
-                                } catch (error: Exception) {
-                                    val errorMessage = error.message ?: "Could not send verification code."
-                                    authMessage = errorMessage
-                                    onResult(false, errorMessage)
-                                } finally { authLoading = false }
-                            }
-                        },
-                        onVerifySignupOtp = { email, name, password, code ->
-                            coroutineScope.launch {
-                                authLoading = true
-                                authMessage = null
-                                try {
-                                    val result = authRepository.verifySignupOtp(email, name, password, code)
-                                    signedInUser = result.optJSONObject("user")
-                                    if (signedInUser != null) {
+                                    val result = authRepository.signup(name, email, password)
+                                    val user = result.optJSONObject("user")
+                                    if (user != null) {
+                                        signedInUser = user
                                         isGuest = false
                                         hasEnteredApp = true
                                         selectedTab = "Home"
-                                    }
-                                    authMessage = if (signedInUser != null) "Account created successfully." else "Account response was incomplete."
-                                } catch (error: Exception) { authMessage = error.message ?: "Could not create account." }
-                                finally { authLoading = false }
-                            }
-                        },
-                        onRequestPasswordOtp = { email, onResult ->
-                            coroutineScope.launch {
-                                authLoading = true
-                                authMessage = null
-                                try {
-                                    val responseMessage = authRepository.requestPasswordOtp(email).optString("message")
-                                    authMessage = responseMessage
-                                    onResult(true, responseMessage)
+                                    } else authMessage = "Account response was incomplete."
                                 } catch (error: Exception) {
-                                    val errorMessage = error.message ?: "Could not send reset code."
-                                    authMessage = errorMessage
-                                    onResult(false, errorMessage)
+                                    authMessage = error.message ?: "Could not create account."
                                 } finally { authLoading = false }
-                            }
-                        },
-                        onResetPassword = { email, code, newPassword ->
-                            coroutineScope.launch {
-                                authLoading = true
-                                authMessage = null
-                                try { authMessage = authRepository.resetPassword(email, code, newPassword).optString("message") }
-                                catch (error: Exception) { authMessage = error.message ?: "Could not reset password." }
-                                finally { authLoading = false }
                             }
                         },
                         onContinueWithoutAccount = { selectedTab = "Home" }
