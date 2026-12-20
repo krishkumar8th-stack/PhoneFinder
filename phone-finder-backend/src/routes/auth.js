@@ -50,7 +50,7 @@ router.post("/signup/request-otp", async (req, res, next) => {
     const email = normalizeEmail(req.body.email);
     if (!validEmail(email)) return res.status(400).json({ message: "Enter a valid email address." });
     if (await User.exists({ email })) {
-      return res.json({ message: "If this address can be registered, a verification code will be sent." });
+      return res.status(409).json({ message: "An account already exists for this email. Please sign in or use Forgot password." });
     }
     await createAndSendOtp(email, "signup");
     res.json({ message: "If this address can be registered, a verification code will be sent." });
