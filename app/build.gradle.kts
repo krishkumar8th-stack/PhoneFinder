@@ -17,7 +17,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        val apiBaseUrl = providers.gradleProperty("PHONE_FINDER_API_BASE_URL").orElse("https://api.phonefinder.example/").get()
+        val apiBaseUrl = providers.gradleProperty("PHONE_FINDER_API_BASE_URL").orElse("").get()
         buildConfigField("String", "PHONE_FINDER_API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner =
