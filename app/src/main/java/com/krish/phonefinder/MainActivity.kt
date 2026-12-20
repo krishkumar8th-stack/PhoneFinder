@@ -472,6 +472,12 @@ fun PhoneFinderApp() {
 
             isTracking = true
             locationText = "Live tracking active"
+            registeredDeviceId?.let { deviceId ->
+                coroutineScope.launch {
+                    runCatching { authRepository.setLostMode(deviceId, true) }
+                        .onFailure { android.util.Log.w("PhoneFinder", "Lost Mode cloud sync failed", it) }
+                }
+            }
 
         } catch (e: Exception) {
 
@@ -578,6 +584,12 @@ fun PhoneFinderApp() {
 
         isTracking = false
         locationText = "Tracking stopped"
+        registeredDeviceId?.let { deviceId ->
+            coroutineScope.launch {
+                runCatching { authRepository.setLostMode(deviceId, false) }
+                    .onFailure { android.util.Log.w("PhoneFinder", "Lost Mode cloud sync failed", it) }
+            }
+        }
     }
 
     // THEME COLORS
