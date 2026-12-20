@@ -503,7 +503,10 @@ fun PhoneFinderApp() {
 
     fun startTrackingService() {
         coroutineScope.launch {
-            if (signedInUser != null && registeredDeviceId == null) {\n                runCatching { registerAndSyncCloudData() }\n            }\n            var beaconToken: String? = null
+            if (signedInUser != null && registeredDeviceId == null) {
+                runCatching { registerAndSyncCloudData() }
+            }
+            var beaconToken: String? = null
             val deviceId = registeredDeviceId
             if (signedInUser != null && deviceId != null) {
                 runCatching { authRepository.provisionRelayBeacon(deviceId).optString("beaconToken") }
