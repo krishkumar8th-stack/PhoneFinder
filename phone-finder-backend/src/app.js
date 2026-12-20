@@ -5,6 +5,9 @@ import rateLimit from "express-rate-limit";
 import authRoutes from "./routes/auth.js";
 
 const app = express();
+// Render runs behind one trusted reverse proxy. This lets express-rate-limit
+// read the client IP from Render's forwarded headers correctly.
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({
