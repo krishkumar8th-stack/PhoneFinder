@@ -1,0 +1,172 @@
+package com.krish.phonefinder
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun LostPhoneScreen(
+    isDark: Boolean,
+    isTracking: Boolean,
+    locationText: String,
+    latitude: String?,
+    longitude: String?,
+    onStartTracking: () -> Unit,
+    onStopTracking: () -> Unit,
+    onOpenMap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showConfirm by remember { mutableStateOf(false) }
+    val bg = if (isDark) Color(0xFF080F20) else Color(0xFFF4F6FC)
+    val card = if (isDark) Color(0xFF111D34) else Color.White
+    val ink = if (isDark) Color(0xFFF7F9FF) else Color(0xFF17243A)
+    val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
+    val outline = if (isDark) Color(0xFF253653) else Color(0xFFE4EAF4)
+    val blue = Color(0xFF3478F6)
+    val green = Color(0xFF16B889)
+    val hasLocation = latitude != null && longitude != null
+
+    Column(
+        modifier = modifier.fillMaxSize().background(bg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        Text("Lost Phone", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Recovery status and your device’s last known location.", color = muted, fontSize = 13.sp)
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF1769D8), Color(0xFF4C45E8), Color(0xFF783BEA))))
+                .padding(19.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .16f)) {
+                    Text("⌖", Modifier.padding(11.dp), color = Color.White, fontSize = 25.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("LOST MODE", color = Color.White.copy(alpha = .76f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                    Text(if (isTracking) "Recovery tracking active" else "Recovery tracking is off", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(shape = CircleShape, color = if (isTracking) Color(0xFF0B9F78) else Color.White.copy(alpha = .18f)) {
+                    Text(if (isTracking) "ACTIVE" else "OFF", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(15.dp))
+            Text(
+                if (isTracking) "Location updates are being collected by the foreground service."
+                else "Start recovery tracking to collect this phone’s location while the service is running.",
+                color = Color.White.copy(alpha = .88f), fontSize = 12.sp, lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(17.dp))
+            Button(
+                onClick = { showConfirm = true },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (isTracking) Color(0xFFB8324A) else Color.White, contentColor = if (isTracking) Color.White else Color(0xFF2457C5))
+            ) {
+                Text(if (isTracking) "Stop Lost Mode" else "Activate Lost Mode", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        SectionHeading("Last known location", "GPS location is separate from Bluetooth discovery.", ink, muted)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card).border(1.dp, outline, RoundedCornerShape(22.dp)).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("⌖", color = blue, fontSize = 25.sp)
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (hasLocation) "Location available" else "Location unavailable", color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(locationText, color = muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                StatusPill(if (hasLocation) "SAVED" else "NO FIX", if (hasLocation) green else muted)
+            }
+            Spacer(Modifier.height(13.dp))
+            if (hasLocation) {
+                Text("Latitude  $latitude", color = muted, fontSize = 12.sp)
+                Spacer(Modifier.height(5.dp))
+                Text("Longitude  $longitude", color = muted, fontSize = 12.sp)
+            } else {
+                Text("No coordinates are available yet. Start location sharing and wait for a GPS fix.", color = muted, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = onOpenMap, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                Text("Open on Map")
+            }
+        }
+
+        SectionHeading("Device & connection", "Bluetooth and GPS have independent status.", ink, muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            InfoTile("Bluetooth", "Manage on Devices", "ᛒ", blue, card, outline, ink, muted, Modifier.weight(1f))
+            InfoTile("GPS sharing", if (isTracking) "Tracking active" else "Not active", "⌖", if (isTracking) green else muted, card, outline, ink, muted, Modifier.weight(1f))
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).border(1.dp, outline, RoundedCornerShape(20.dp)).padding(16.dp)) {
+            Text("Recovery timeline", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(12.dp))
+            TimelineRow("Tracking service", if (isTracking) "Active now" else "Not running", isTracking, green, muted, ink)
+            TimelineRow("Last location", if (hasLocation) "Coordinates available" else "No saved fix available", hasLocation, blue, muted, ink)
+            TimelineRow("BLE connection", "Check current peer on Devices screen", false, muted, muted, ink)
+        }
+        Text("Phone Finder does not currently support remote ringing, remote locking, or cloud-based recovery. Location shown here is this phone’s last locally available GPS fix.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
+    }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text(if (isTracking) "Stop recovery tracking?" else "Activate Lost Mode?") },
+            text = { Text(if (isTracking) "The location foreground service will stop collecting new GPS updates." else "Phone Finder will request location permission if needed and start its visible location tracking service. Bluetooth discovery remains separate.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (isTracking) onStopTracking() else onStartTracking()
+                    showConfirm = false
+                }) { Text(if (isTracking) "Stop tracking" else "Activate") }
+            },
+            dismissButton = { TextButton(onClick = { showConfirm = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, subtitle: String, ink: Color, muted: Color) {
+    Column {
+        Text(title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun InfoTile(title: String, value: String, icon: String, accent: Color, card: Color, outline: Color, ink: Color, muted: Color, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(card).border(1.dp, outline, RoundedCornerShape(18.dp)).padding(13.dp)) {
+        Text(icon, color = accent, fontSize = 21.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = muted, fontSize = 10.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+private fun TimelineRow(title: String, detail: String, active: Boolean, accent: Color, muted: Color, ink: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(if (active) accent else muted.copy(alpha = .45f)))
+        Spacer(Modifier.width(11.dp))
+        Column {
+            Text(title, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = muted, fontSize = 10.sp)
+        }
+    }
+}
