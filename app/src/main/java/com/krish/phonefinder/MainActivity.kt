@@ -145,6 +145,7 @@ fun PhoneFinderApp() {
                 .onSuccess { restoredUser ->
                     signedInUser = restoredUser
                     hasEnteredApp = restoredUser != null
+                    if (restoredUser != null) registerAndSyncCloudData()
                 }
         }
         sessionChecked = true
@@ -229,6 +230,16 @@ fun PhoneFinderApp() {
 
     BackHandler(enabled = selectedTab != "Home") {
         selectedTab = "Home"
+    }
+
+    // Cloud GPS history is uploaded only while the user has explicitly enabled Lost Mode.
+    LaunchedEffect(savedLocations.firstOrNull()?.timestamp, isTracking, registeredDeviceId) {
+        val latest = savedLocations.firstOrNull()
+        val deviceId = registeredDeviceId
+        if (isTracking && latest != null && deviceId != null && signedInUser != null) {
+            runCatching { authRepository.uploadLocation(deviceId, latest.latitude, latest.longitude, "lost_mode") }
+                .onFailure { android.util.Log.w("PhoneFinder", "Cloud location upload failed", it) }
+        }
     }
 
     // AUTOMATIC LOCATION UPDATE
@@ -607,6 +618,7 @@ fun PhoneFinderApp() {
                             if (user != null) {
                                 signedInUser = user
                                 isGuest = false
+                                registerAndSyncCloudData()
                                 hasEnteredApp = true
                                 selectedTab = "Home"
                             } else authMessage = "Login response was incomplete."
@@ -625,6 +637,7 @@ fun PhoneFinderApp() {
                             if (user != null) {
                                 signedInUser = user
                                 isGuest = false
+                                registerAndSyncCloudData()
                                 hasEnteredApp = true
                                 selectedTab = "Home"
                             } else authMessage = "Account response was incomplete."
