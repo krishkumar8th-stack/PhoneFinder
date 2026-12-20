@@ -7,8 +7,11 @@ const deviceSchema = new mongoose.Schema({
   manufacturer: { type: String, trim: true, maxlength: 80, default: "" },
   model: { type: String, trim: true, maxlength: 80, default: "" },
   platform: { type: String, enum: ["android"], default: "android" },
+  // Random opaque BLE identifier. It is not a user ID or phone number.
+  beaconToken: { type: String, default: null, select: false },
   lastSeen: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now }
 }, { versionKey: false });
 deviceSchema.index({ ownerId: 1, deviceKey: 1 }, { unique: true });
+deviceSchema.index({ beaconToken: 1 }, { unique: true, sparse: true });
 export default mongoose.model("Device", deviceSchema);
