@@ -927,6 +927,7 @@ fun PhoneFinderApp() {
                             signedInUser = null
                             registeredDeviceId = null
                             cloudLocations = emptyList()
+                            cloudDeviceNames = emptyList()
                             isGuest = false
                             hasEnteredApp = false
                             selectedTab = "Home"
@@ -954,6 +955,7 @@ fun PhoneFinderApp() {
                                     signedInUser = null
                                     registeredDeviceId = null
                                     cloudLocations = emptyList()
+                                    cloudDeviceNames = emptyList()
                                     isGuest = false
                                     hasEnteredApp = false
                                     selectedTab = "Home"
