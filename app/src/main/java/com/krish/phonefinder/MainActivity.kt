@@ -115,6 +115,9 @@ fun PhoneFinderApp() {
     var authMessage by remember { mutableStateOf<String?>(null) }
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var registeredDeviceId by remember { mutableStateOf<String?>(null) }
+    var relayEnabled by remember { mutableStateOf(false) }
+    var relayLoading by remember { mutableStateOf(false) }
+    var relayMessage by remember { mutableStateOf<String?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
     var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -158,6 +161,14 @@ fun PhoneFinderApp() {
                 }
         }
         sessionChecked = true
+    }
+
+    LaunchedEffect(signedInUser) {
+        if (signedInUser != null) {
+            runCatching { authRepository.getRelayOptIn().optBoolean("enabled", false) }
+                .onSuccess { relayEnabled = it }
+                .onFailure { relayMessage = it.message ?: "Could not load relay preference." }
+        } else { relayEnabled = false }
     }
 
     var locationText by remember {
@@ -637,6 +648,68 @@ fun PhoneFinderApp() {
         }
     }
 
+    val relayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            permissions[Manifest.permission.BLUETOOTH_SCAN] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        val connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            permissions[Manifest.permission.BLUETOOTH_CONNECT] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (scanGranted && connectGranted && locationGranted) {
+            coroutineScope.launch {
+                relayLoading = true
+                try {
+                    authRepository.setRelayOptIn(true)
+                    ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
+                        action = CommunityRelayService.ACTION_START
+                    })
+                    relayEnabled = true
+                    relayMessage = "Community Relay enabled. This phone may share its location for matching lost-device sightings."
+                } catch (error: Exception) {
+                    relayMessage = error.message ?: "Could not enable Community Relay."
+                } finally { relayLoading = false }
+            }
+        } else relayMessage = "Bluetooth and location permissions are required to relay sightings."
+    }
+
+    fun setCommunityRelay(enabled: Boolean) {
+        if (enabled) {
+            if (signedInUser == null) {
+                relayMessage = "Sign in to enable Community Relay."
+                selectedTab = "Account"
+                return
+            }
+            val required = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                required.add(Manifest.permission.BLUETOOTH_SCAN)
+                required.add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) required.add(Manifest.permission.POST_NOTIFICATIONS)
+            val missing = required.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+            relayPermissionLauncher.launch(missing.toTypedArray())
+        } else {
+            coroutineScope.launch {
+                relayLoading = true
+                try {
+                    authRepository.setRelayOptIn(false)
+                    context.startService(Intent(context, CommunityRelayService::class.java).apply {
+                        action = CommunityRelayService.ACTION_STOP
+                    })
+                    relayEnabled = false
+                    relayMessage = "Community Relay disabled."
+                } catch (error: Exception) {
+                    relayMessage = error.message ?: "Could not disable Community Relay."
+                } finally { relayLoading = false }
+            }
+        }
+    }
+
     // THEME COLORS
 
     val background =
@@ -1058,6 +1131,18 @@ fun PhoneFinderApp() {
                 }
             }
 
+            // COMMUNITY RELAY SCREEN
+
+            else if (selectedTab == "Relay") {
+                CommunityRelayScreen(
+                    enabled = relayEnabled,
+                    loading = relayLoading,
+                    message = relayMessage,
+                    onToggle = { setCommunityRelay(it) },
+                    modifier = Modifier.padding(padding)
+                )
+            }
+
             // SETTINGS SCREEN
 
             else if (selectedTab == "Settings") {
@@ -1068,6 +1153,7 @@ fun PhoneFinderApp() {
                     onOpenDevices = { selectedTab = "Devices" },
                     onOpenHistory = { selectedTab = "History" },
                     onOpenAccount = { authMessage = null; selectedTab = "Account" },
+                    onOpenRelay = { selectedTab = "Relay"; relayMessage = null },
                     modifier = Modifier.padding(padding)
                 )
 
