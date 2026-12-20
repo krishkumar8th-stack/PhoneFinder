@@ -13,5 +13,5 @@ const deviceSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 }, { versionKey: false });
 deviceSchema.index({ ownerId: 1, deviceKey: 1 }, { unique: true });
-deviceSchema.index({ beaconToken: 1 }, { unique: true, sparse: true });
+deviceSchema.index({ beaconToken: 1 }, { unique: true, partialFilterExpression: { beaconToken: { $type: "string" } } });
 export default mongoose.model("Device", deviceSchema);
