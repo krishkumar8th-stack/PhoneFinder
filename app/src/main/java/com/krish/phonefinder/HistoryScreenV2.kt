@@ -42,7 +42,29 @@ fun HistoryScreenV2(
     val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
     val outline = if (isDark) Color(0xFF253653) else Color(0xFFE4EAF4)
     val formatter = remember { SimpleDateFormat("dd MMM yyyy • hh:mm:ss a", Locale.getDefault()) }
-    Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(15.dp),
+                color = Color(0xFF3478F6).copy(alpha = 0.13f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("◷", color = Color(0xFF3478F6), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("History", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Your saved location timeline", color = muted, fontSize = 12.sp)
+            }
+            Surface(shape = RoundedCornerShape(50), color = Color(0xFF3478F6).copy(alpha = 0.11f)) {
+                Text("TIMELINE", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFF3478F6), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         Text("Location History", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("Review GPS records saved on this phone.", color = muted, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
