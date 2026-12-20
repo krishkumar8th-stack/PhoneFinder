@@ -38,4 +38,7 @@ test("relay sighting rejects invalid coordinates and RSSI", async () => {
 test("device beacon token is hidden from normal query projections", () => {
   assert.equal(Device.schema.path("beaconToken").options.select, false);
   assert.equal(Device.schema.path("beaconToken").options.maxlength, 24);
+  const beaconIndex = Device.schema.indexes().find(([fields]) => fields.beaconToken === 1);
+  assert.equal(beaconIndex[1].unique, true);
+  assert.equal(beaconIndex[1].partialFilterExpression.beaconToken.$type, "string");
 });
