@@ -28,7 +28,7 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun clearLocations(): JSONObject = api.clearLocations(requireToken())
 
-    suspend fun setLostMode(deviceId: String, active: Boolean): JSONObject =
+    suspend fun setRelayOptIn(enabled: Boolean): JSONObject = api.setRelayOptIn(requireToken(), enabled)\n\n    suspend fun getRelayOptIn(): JSONObject = api.getRelayOptIn(requireToken())\n\n    suspend fun provisionRelayBeacon(deviceId: String): JSONObject = api.provisionRelayBeacon(requireToken(), deviceId)\n\n    suspend fun uploadRelaySighting(beaconToken: String, latitude: Double, longitude: Double, accuracyMeters: Float?, rssi: Int): JSONObject =\n        api.uploadRelaySighting(requireToken(), beaconToken, latitude, longitude, accuracyMeters, rssi)\n\n    suspend fun getRelaySightings(deviceId: String): JSONObject = api.getRelaySightings(requireToken(), deviceId)\n\n    suspend fun setLostMode(deviceId: String, active: Boolean): JSONObject =
         api.setLostMode(requireToken(), deviceId, active)
 
     suspend fun getLostMode(deviceId: String): JSONObject = api.getLostMode(requireToken(), deviceId)
