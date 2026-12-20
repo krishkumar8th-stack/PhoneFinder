@@ -167,7 +167,22 @@ fun PhoneFinderApp() {
     LaunchedEffect(signedInUser) {
         if (signedInUser != null) {
             runCatching { authRepository.getRelayOptIn().optBoolean("enabled", false) }
-                .onSuccess { relayEnabled = it }
+                .onSuccess { enabled ->
+                    relayEnabled = enabled
+                    if (enabled) {
+                        val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                        val locationGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (scanGranted && locationGranted) {
+                            runCatching {
+                                ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
+                                    action = CommunityRelayService.ACTION_START
+                                })
+                            }.onFailure { relayMessage = "Open Community Relay to resume: ${it.message}" }
+                        }
+                    }
+                }
                 .onFailure { relayMessage = it.message ?: "Could not load relay preference." }
         } else { relayEnabled = false }
     }
