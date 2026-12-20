@@ -172,10 +172,11 @@ class LocationForegroundService : Service() {
             }
 
             val request = LocationRequest.Builder(
-                Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                60000L
+                Priority.PRIORITY_HIGH_ACCURACY,
+                15000L
             )
-                .setMinUpdateIntervalMillis(30000L)
+                .setMinUpdateIntervalMillis(5000L)
+                .setWaitForAccurateLocation(true)
                 .build()
 
             fusedLocationClient.requestLocationUpdates(
