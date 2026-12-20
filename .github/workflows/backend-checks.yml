@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - "phone-finder-backend/**"
+      - ".github/workflows/backend-checks.yml"
   pull_request:
     paths:
       - "phone-finder-backend/**"
