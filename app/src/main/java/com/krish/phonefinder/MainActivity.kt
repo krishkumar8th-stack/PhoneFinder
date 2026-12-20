@@ -905,6 +905,9 @@ fun PhoneFinderApp() {
                         onLogout = {
                             authRepository.logout()
                             signedInUser = null
+                            isGuest = false
+                            hasEnteredApp = false
+                            selectedTab = "Home"
                             authMessage = "You have been signed out."
                         },
                         modifier = Modifier.padding(padding)
