@@ -52,7 +52,8 @@ fun HomeDashboard(
     onOpenMap: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenLostMode: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val background = if (isDark) Color(0xFF080F20) else Color(0xFFF4F6FC)
     val card = if (isDark) Color(0xFF111D34) else Color.White
@@ -64,7 +65,7 @@ fun HomeDashboard(
     val green = Color(0xFF16B889)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(background)
             .verticalScroll(rememberScrollState())
@@ -173,7 +174,7 @@ fun HomeDashboard(
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
-                progress = { (batteryPercent ?: 0).coerceIn(0, 100) / 100f },
+                progress = (batteryPercent ?: 0).coerceIn(0, 100) / 100f,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(7.dp)
