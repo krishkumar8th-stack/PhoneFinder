@@ -26,7 +26,7 @@ fun SettingsScreenV2(
     onThemeChange: (Boolean) -> Unit,
     onOpenDevices: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenAccount: () -> Unit,
+    onOpenAccount: () -> Unit,\n    onOpenRelay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -73,7 +73,7 @@ fun SettingsScreenV2(
         SettingsGroup("Connections", card, outline, ink, muted) {
             SettingsAction("Bluetooth devices", "Discover and manage nearby Phone Finder devices", "ᛒ", onOpenDevices, ink, muted)
             HorizontalDivider(color = outline)
-            SettingsAction("Location history", "Review saved GPS records on this phone", "◷", onOpenHistory, ink, muted)
+            SettingsAction("Location history", "Review saved GPS records on this phone", "◷", onOpenHistory, ink, muted)\n            HorizontalDivider(color = outline)\n            SettingsAction("Community Relay", "Opt in to help find lost Phone Finder devices", "⌁", onOpenRelay, ink, muted)
         }
         SettingsGroup("Permissions & location", card, outline, ink, muted) {
             SettingsAction("App permissions", "Open Android permission settings", "⌑", {
