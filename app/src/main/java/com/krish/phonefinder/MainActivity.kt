@@ -639,24 +639,47 @@ fun PhoneFinderApp() {
                         .padding(padding)
                 ) {
 
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Text(
-                            "Nearby devices",
-                            color = text,
-                            fontSize = 25.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            "Bluetooth discovery and connection",
-                            color = secondary,
-                            fontSize = 13.sp
-                        )
+                        Surface(
+                            modifier = Modifier.size(46.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            color = Blue.copy(alpha = 0.13f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("ᛒ", color = Blue, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Devices",
+                                color = text,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Discover and connect nearby phones",
+                                color = secondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Green.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                "BLE",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = Green,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     DevicesScreen(
@@ -685,43 +708,37 @@ fun PhoneFinderApp() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Text(
-                            "‹",
-                            color = text,
-                            fontSize = 34.sp,
+                        Surface(
                             modifier = Modifier
-                                .clickable {
-                                    selectedTab = "Home"
-                                }
-                                .padding(end = 14.dp)
-                        )
-
-                        Column(
-                            modifier = Modifier.weight(1f)
+                                .size(42.dp)
+                                .clickable { selectedTab = "Home" },
+                            shape = RoundedCornerShape(14.dp),
+                            color = card
                         ) {
-
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("‹", color = text, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "Live Map",
                                 color = text,
-                                fontSize = 20.sp,
+                                fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold
                             )
-
                             Text(
-                                if (isTracking) "Live tracking active"
-                                else "Map preview",
+                                if (isTracking) "Your location is updating"
+                                else "Your saved and connected locations",
                                 color = secondary,
-                                fontSize = 12.sp
+                                fontSize = 11.sp
                             )
                         }
-
                         StatusPill(
-                            if (isTracking) "● Live" else "Ready",
+                            if (isTracking) "● LIVE" else "MAP",
                             if (isTracking) Green else Blue
                         )
                     }
