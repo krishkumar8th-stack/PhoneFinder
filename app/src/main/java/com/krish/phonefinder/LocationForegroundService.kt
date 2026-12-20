@@ -90,13 +90,23 @@ class LocationForegroundService : Service() {
                 return START_NOT_STICKY
             }
 
+            null -> {
+                // Android may recreate a sticky foreground service after process reclaim.
+                if (trackingPreferences().getBoolean(KEY_TRACKING_ACTIVE, false)) {
+                    startTracking()
+                } else {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+            }
+
             else -> {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
         }
 
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startTracking() {
@@ -119,10 +129,13 @@ class LocationForegroundService : Service() {
             ) == PackageManager.PERMISSION_GRANTED
 
         if (!finePermission && !coarsePermission) {
+            trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
             Log.e(TAG, "Location permission not granted")
             stopSelf()
             return
         }
+
+        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, true).apply()
 
         try {
 
@@ -230,6 +243,7 @@ class LocationForegroundService : Service() {
 
     private fun stopTracking() {
 
+        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
         fusedLocationClient.removeLocationUpdates(locationCallback)
 
         isTracking = false
@@ -257,7 +271,13 @@ class LocationForegroundService : Service() {
         return null
     }
 
+    private fun trackingPreferences() =
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
     companion object {
+
+        private const val PREFS_NAME = "phone_finder_tracking"
+        private const val KEY_TRACKING_ACTIVE = "lost_mode_active"
 
         const val ACTION_START =
             "com.krish.phonefinder.ACTION_START_TRACKING"
