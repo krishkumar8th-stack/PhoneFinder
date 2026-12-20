@@ -220,6 +220,7 @@ fun PhoneFinderMap(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleLoaded by remember { mutableStateOf(false) }
+    var satelliteMode by remember { mutableStateOf(false) }
 
     var localMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
@@ -710,6 +711,22 @@ fun PhoneFinderMap(
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                MapControlButton(
+                    if (satelliteMode) "MAP" else "SAT",
+                    if (satelliteMode) "Switch to road map" else "Switch to satellite imagery",
+                    isDark
+                ) {
+                    val currentMap = map ?: return@MapControlButton
+                    styleLoaded = false
+                    satelliteMode = !satelliteMode
+                    val satelliteStyle = """{"version":8,"sources":{"esri-world-imagery":{"type":"raster","tiles":["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],"tileSize":256,"attribution":"Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"}},"layers":[{"id":"satellite-imagery","type":"raster","source":"esri-world-imagery","minzoom":0,"maxzoom":19}]}"""
+                    val selectedStyle = if (satelliteMode) satelliteStyle
+                        else "https://tiles.openfreemap.org/styles/liberty"
+                    currentMap.setStyle(selectedStyle) {
+                        styleLoaded = true
+                    }
+                }
+
                 MapControlButton("◎", "Center on my phone", isDark) {
                     if (localLatitude != null && localLongitude != null) {
                         map?.animateCamera(
