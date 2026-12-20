@@ -119,6 +119,7 @@ fun PhoneFinderApp() {
     var relayEnabled by remember { mutableStateOf(false) }
     var relayLoading by remember { mutableStateOf(false) }
     var relayMessage by remember { mutableStateOf<String?>(null) }
+    var remoteAlarmMessage by remember { mutableStateOf<String?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
     var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var cloudDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -527,11 +528,12 @@ fun PhoneFinderApp() {
     fun startTrackingService() {
         coroutineScope.launch {
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
-                .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN)
-                .putString(LocationForegroundService.KEY_REGISTERED_DEVICE_ID, registeredDeviceId).apply()
+                .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN).apply()
             if (signedInUser != null && registeredDeviceId == null) {
                 runCatching { registerAndSyncCloudData() }
             }
+            context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
+                .edit().putString(LocationForegroundService.KEY_REGISTERED_DEVICE_ID, registeredDeviceId).apply()
             var beaconToken: String? = null
             val deviceId = registeredDeviceId
             if (signedInUser != null && deviceId != null) {
@@ -1109,6 +1111,17 @@ fun PhoneFinderApp() {
                     longitude = longitude,
                     onStartTracking = { startTracking() },
                     onStopTracking = { stopTracking() },
+                    onRequestAlarm = {
+                        val deviceId = selectedCloudDeviceId ?: registeredDeviceId
+                        if (deviceId == null) remoteAlarmMessage = "Register this phone and sign in first."
+                        else coroutineScope.launch {
+                            remoteAlarmMessage = runCatching {
+                                authRepository.queueRemoteAlarm(deviceId)
+                                "Alarm request sent. The lost phone will ring when it receives the command."
+                            }.getOrElse { it.message ?: "Could not send alarm request." }
+                        }
+                    },
+                    alarmMessage = remoteAlarmMessage,
                     onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
