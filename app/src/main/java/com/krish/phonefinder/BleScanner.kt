@@ -202,10 +202,11 @@ class BleScanner(context: Context) {
 
             scanCallback = callback
 
-            val filters = if (relayOnly) listOf(
-                ScanFilter.Builder().setManufacturerData(0xFFFF, byteArrayOf(0), byteArrayOf(0)).build()
-            ) else null
-            scanner.startScan(filters, settings, callback)
+            // Manufacturer payload contains a random 12-byte token, so a fixed
+            // manufacturer-data prefix would silently miss most valid beacons.
+            // Keep scanning in LOW_POWER mode and validate the manufacturer ID
+            // and token length in processResult().
+            scanner.startScan(null, settings, callback)
 
             updateStatus("BLE SCANNING STARTED")
 
