@@ -114,6 +114,27 @@ fun PhoneFinderApp() {
     var authLoading by remember { mutableStateOf(false) }
     var authMessage by remember { mutableStateOf<String?>(null) }
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var registeredDeviceId by remember { mutableStateOf<String?>(null) }
+    var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
+
+    suspend fun registerAndSyncCloudData() {
+        try {
+            val androidId = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: return
+            val response = authRepository.registerDevice(androidId, "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80), Build.MANUFACTURER, Build.MODEL)
+            registeredDeviceId = response.optJSONObject("device")?.optString("_id")?.takeIf { it.isNotBlank() && it != "null" }
+            val history = authRepository.getLocations().optJSONArray("locations")
+            if (history != null) {
+                cloudLocations = (0 until history.length()).mapNotNull { index ->
+                    val item = history.optJSONObject(index) ?: return@mapNotNull null
+                    val timestamp = runCatching { java.time.Instant.parse(item.optString("recordedAt")).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+                    val stableId = item.optString("_id").hashCode().toLong()
+                    LocationEntity(id = -(kotlin.math.abs(stableId).coerceAtMost(Int.MAX_VALUE - 1).toInt() + 1), latitude = item.optDouble("latitude"), longitude = item.optDouble("longitude"), timestamp = timestamp)
+                }
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("PhoneFinder", "Cloud sync unavailable: ${error.message}")
+        }
+    }
     var hasEnteredApp by remember { mutableStateOf(false) }
     var isGuest by remember { mutableStateOf(false) }
     var sessionChecked by remember { mutableStateOf(false) }
