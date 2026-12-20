@@ -735,11 +735,15 @@ fun PhoneFinderApp() {
                         .padding(padding)
                 ) {
                     HistoryScreenV2(
-                        locations = savedLocations,
+                        locations = (savedLocations + cloudLocations).distinctBy {
+                            "${it.latitude}:${it.longitude}:${it.timestamp}"
+                        }.sortedByDescending { it.timestamp },
                         isDark = isDark,
                         onClearHistory = {
-                            coroutineScope.launch(Dispatchers.IO) {
+                            coroutineScope.launch {
+                                runCatching { authRepository.clearLocations() }
                                 locationRepository.deleteAllLocations()
+                                cloudLocations = emptyList()
                             }
                         },
                         onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
