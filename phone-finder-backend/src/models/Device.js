@@ -8,7 +8,7 @@ const deviceSchema = new mongoose.Schema({
   model: { type: String, trim: true, maxlength: 80, default: "" },
   platform: { type: String, enum: ["android"], default: "android" },
   // Random opaque BLE identifier. It is not a user ID or phone number.
-  beaconToken: { type: String, default: null, select: false },
+  beaconToken: { type: String, default: null, select: false, minlength: 24, maxlength: 24, match: /^[a-f0-9]{24}$/ },
   lastSeen: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now }
 }, { versionKey: false });
