@@ -148,7 +148,7 @@ fun HomeDashboard(
                     color = Color(0xFF0B9F78).copy(alpha = 0.95f)
                 ) {
                     Text(
-                        "● Online",
+                        "● Primary",
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         color = Color.White,
                         fontSize = 10.sp,
@@ -254,7 +254,7 @@ fun HomeDashboard(
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             StatusTile(
                 title = "Bluetooth",
-                status = "Discovery",
+                status = "Find devices",
                 detail = "GPS not required",
                 icon = "ᛒ",
                 accent = cyan,
