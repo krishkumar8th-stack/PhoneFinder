@@ -178,7 +178,7 @@ fun PhoneFinderAuthScreen(
                 }
 
                 if (page == "login") {
-                    TextButton(onClick = { page = "forgot"; otpRequested = false; code = ""; localError = null }) {
+                    TextButton(onClick = { page = "forgot"; otpRequested = false; code = ""; password = ""; localError = null }) {
                         Text("Forgot password?", color = AuthBlue)
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = .1f))
