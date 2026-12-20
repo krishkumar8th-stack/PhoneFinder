@@ -28,6 +28,8 @@ fun LostPhoneScreen(
     longitude: String?,
     onStartTracking: () -> Unit,
     onStopTracking: () -> Unit,
+    onRequestAlarm: () -> Unit,
+    alarmMessage: String?,
     onOpenMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -105,6 +107,21 @@ fun LostPhoneScreen(
             }
         }
 
+        if (isTracking) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).border(1.dp, outline, RoundedCornerShape(20.dp)).padding(16.dp)) {
+                Text("Remote alarm", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("Send a one-time 30-second alarm request to this phone.", color = muted, fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onRequestAlarm, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                    Text("Ring Lost Phone")
+                }
+                if (!alarmMessage.isNullOrBlank()) {
+                    Spacer(Modifier.height(7.dp))
+                    Text(alarmMessage, color = muted, fontSize = 11.sp)
+                }
+            }
+        }
+
         SectionHeading("Last known location", "GPS location is separate from Bluetooth discovery.", ink, muted)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card).border(1.dp, outline, RoundedCornerShape(22.dp)).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,7 +159,7 @@ fun LostPhoneScreen(
             TimelineRow("Last location", if (hasLocation) "Coordinates available" else "No saved fix available", hasLocation, blue, muted, ink)
             TimelineRow("BLE connection", "Check current peer on Devices screen", false, muted, muted, ink)
         }
-        Text("Phone Finder does not currently support remote ringing, remote locking, or cloud-based recovery. Location shown here is this phone’s last locally available GPS fix.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
+        Text("Remote alarm requires the lost phone to remain powered on, have Lost Mode running, and have internet access to receive the command. Location shown here is this phone’s last locally available GPS fix.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
 
     if (showConfirm) {
