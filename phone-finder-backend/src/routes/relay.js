@@ -4,6 +4,7 @@ import Device from "../models/Device.js";
 import LostMode from "../models/LostMode.js";
 import RelayPreference from "../models/RelayPreference.js";
 import RelaySighting from "../models/RelaySighting.js";
+import AlarmCommand from "../models/AlarmCommand.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
@@ -90,4 +91,37 @@ router.get("/sightings/:deviceId", async (req, res, next) => {
     res.json({ sightings });
   } catch (error) { next(error); }
 });
+
+/**
+ * Queue a one-shot audible alert for an owner's own registered device.
+ * The target app polls while Lost Mode is active and acknowledges delivery.
+ */
+router.post("/alarm/:deviceId", async (req, res, next) => {
+  try {
+    const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("_id");
+    if (!device) return res.status(404).json({ message: "Registered device not found." });
+    const lostMode = await LostMode.findOne({ ownerId: req.user._id, deviceId: device._id, isActive: true }).lean();
+    if (!lostMode) return res.status(409).json({ message: "Turn on Lost Mode before sending an alarm." });
+    const pending = await AlarmCommand.countDocuments({ ownerId: req.user._id, deviceId: device._id, status: "pending" });
+    if (pending >= 3) return res.status(429).json({ message: "An alarm request is already queued." });
+    const command = await AlarmCommand.create({ ownerId: req.user._id, deviceId: device._id });
+    res.status(202).json({ queued: true, commandId: command._id, createdAt: command.createdAt });
+  } catch (error) { next(error); }
+});
+
+router.get("/alarm/:deviceId/pending", async (req, res, next) => {
+  try {
+    const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("_id");
+    if (!device) return res.status(404).json({ message: "Registered device not found." });
+    const lostMode = await LostMode.findOne({ ownerId: req.user._id, deviceId: device._id, isActive: true }).lean();
+    if (!lostMode) return res.json({ command: null });
+    const command = await AlarmCommand.findOneAndUpdate(
+      { ownerId: req.user._id, deviceId: device._id, status: "pending" },
+      { $set: { status: "delivered" } },
+      { new: false, sort: { createdAt: 1 } }
+    ).lean();
+    res.json({ command: command ? { id: command._id, createdAt: command.createdAt } : null });
+  } catch (error) { next(error); }
+});
+
 export default router;
