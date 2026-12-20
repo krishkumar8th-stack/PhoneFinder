@@ -34,7 +34,9 @@ class BleScanner(context: Context) {
     // Existing status callback
     var onStatusChanged: ((String) -> Unit)? = null
 
-    var onRelayBeaconFound: ((String, Int) -> Unit)? = null\n\n    // NEW: Device ID + Bluetooth address callback
+    var onRelayBeaconFound: ((String, Int) -> Unit)? = null
+
+    // NEW: Device ID + Bluetooth address callback
     var onDeviceAddressFound: ((String, String) -> Unit)? = null
 
     private fun updateStatus(message: String) {
@@ -89,7 +91,13 @@ class BleScanner(context: Context) {
 
             fun processResult(result: ScanResult) {
 
-                val manufacturerToken = result.scanRecord?.getManufacturerSpecificData(0xFFFF)\n                if (manufacturerToken != null && manufacturerToken.size == 12) {\n                    val token = manufacturerToken.joinToString("") { "%02x".format(it.toInt() and 0xff) }\n                    mainHandler.post { onRelayBeaconFound?.invoke(token, result.rssi) }\n                }\n\n                val uuids = result.scanRecord?.serviceUuids
+                val manufacturerToken = result.scanRecord?.getManufacturerSpecificData(0xFFFF)
+                if (manufacturerToken != null && manufacturerToken.size == 12) {
+                    val token = manufacturerToken.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    mainHandler.post { onRelayBeaconFound?.invoke(token, result.rssi) }
+                }
+
+                val uuids = result.scanRecord?.serviceUuids
 
                 Log.d(
                     "PhoneFinderBLE",
