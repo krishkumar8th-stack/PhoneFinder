@@ -1,0 +1,23 @@
+name: Backend checks
+on:
+  push:
+    paths:
+      - "phone-finder-backend/**"
+  pull_request:
+    paths:
+      - "phone-finder-backend/**"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phone-finder-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: phone-finder-backend/package-lock.json
+      - run: npm install
+      - run: npm test
