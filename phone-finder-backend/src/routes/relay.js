@@ -24,6 +24,9 @@ router.put("/opt-in", async (req, res, next) => {
       { $set: { enabled: req.body.enabled, updatedAt: new Date() } },
       { new: true, upsert: true, runValidators: true }
     ).lean();
+    if (!req.body.enabled) {
+      await RelaySighting.deleteMany({ relayUserId: req.user._id });
+    }
     res.json({ enabled: preference.enabled, updatedAt: preference.updatedAt });
   } catch (error) { next(error); }
 });
