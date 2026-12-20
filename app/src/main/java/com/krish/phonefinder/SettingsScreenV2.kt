@@ -26,6 +26,7 @@ fun SettingsScreenV2(
     onThemeChange: (Boolean) -> Unit,
     onOpenDevices: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -65,6 +66,9 @@ fun SettingsScreenV2(
                 }
                 Switch(checked = isDark, onCheckedChange = onThemeChange)
             }
+        }
+        SettingsGroup("Account", card, outline, ink, muted) {
+            SettingsAction("Phone Finder account", "Sign in, create an account or manage your session", "◎", onOpenAccount, ink, muted)
         }
         SettingsGroup("Connections", card, outline, ink, muted) {
             SettingsAction("Bluetooth devices", "Discover and manage nearby Phone Finder devices", "ᛒ", onOpenDevices, ink, muted)
