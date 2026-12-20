@@ -4,13 +4,6 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val localProperties = java.util.Properties().apply {
-    val localFile = rootProject.file("local.properties")
-    if (localFile.exists()) {
-        localFile.inputStream().use { load(it) }
-    }
-}
-
 android {
     namespace = "com.krish.phonefinder"
 
@@ -26,10 +19,6 @@ android {
         versionName = "1.0"
         val apiBaseUrl = providers.gradleProperty("PHONE_FINDER_API_BASE_URL").orElse("").get()
         buildConfigField("String", "PHONE_FINDER_API_BASE_URL", "\"$apiBaseUrl\"")
-        manifestPlaceholders["MAPS_API_KEY"] =
-            localProperties.getProperty("MAPS_API_KEY")
-                ?: providers.gradleProperty("MAPS_API_KEY").orElse("").get()
-
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -83,8 +72,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // Google Maps SDK for Android (normal road map)
-    implementation("com.google.android.gms:play-services-maps:19.2.0")
+    // MapLibre - OpenStreetMap integration
+    implementation("org.maplibre.gl:android-sdk:11.11.0")
 
     // Testing
     testImplementation(libs.junit)
