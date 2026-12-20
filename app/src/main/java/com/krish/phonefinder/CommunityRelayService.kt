@@ -76,7 +76,7 @@ class CommunityRelayService : Service() {
         lastUpload[token] = now
         if (!hasLocationPermission()) return
         try {
-            locationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+            locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
                 .addOnSuccessListener { location ->
                     if (location == null) return@addOnSuccessListener
                     scope.launch {
