@@ -1,0 +1,34 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import authRoutes from "./routes/auth.js";
+
+const app = express();
+app.disable("x-powered-by");
+app.use(helmet());
+app.use(cors({
+  origin: process.env.CLIENT_ORIGIN === "*" ? true : (process.env.CLIENT_ORIGIN || "").split(",").filter(Boolean),
+  credentials: false
+}));
+app.use(express.json({ limit: "20kb" }));
+
+app.get("/health", (_req, res) => res.json({ status: "ok", service: "phone-finder-api" }));
+app.use("/api/auth", rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Too many requests. Please try again later." }
+}), authRoutes);
+
+app.use((req, res) => res.status(404).json({ message: "Route not found." }));
+app.use((error, _req, res, _next) => {
+  console.error("API error:", error.message);
+  const status = error.status || (error.code === 11000 ? 409 : 500);
+  res.status(status).json({
+    message: status >= 500 ? "Something went wrong. Please try again." : error.message
+  });
+});
+
+export default app;
