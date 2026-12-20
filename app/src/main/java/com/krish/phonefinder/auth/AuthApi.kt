@@ -47,9 +47,8 @@ class AuthApi(
 
     private fun endpoint(path: String): String {
         val normalized = baseUrl.trim().trimEnd('/') + "/"
-        require(normalized.startsWith("https://") ||
-            (BuildConfig.DEBUG && normalized.startsWith("http://10.0.2.2:"))) {
-            "Configure an HTTPS API URL. HTTP is allowed only for the Android emulator development host."
+        require(normalized.startsWith("https://")) {
+            "Configure an HTTPS API URL before using cloud authentication."
         }
         return normalized + path.trimStart('/')
     }
