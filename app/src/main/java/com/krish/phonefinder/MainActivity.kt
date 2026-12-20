@@ -989,6 +989,8 @@ fun PhoneFinderApp() {
                                         isGuest = false
                                         hasEnteredApp = true
                                         selectedTab = "Home"
+                                        // A user may sign in from Guest mode; initialize cloud data now.
+                                        coroutineScope.launch { registerAndSyncCloudData() }
                                     }
                                     authMessage = if (signedInUser != null) "Signed in successfully." else "Login response was incomplete."
                                 } catch (error: Exception) {
@@ -1008,6 +1010,7 @@ fun PhoneFinderApp() {
                                         isGuest = false
                                         hasEnteredApp = true
                                         selectedTab = "Home"
+                                        coroutineScope.launch { registerAndSyncCloudData() }
                                     } else authMessage = "Account response was incomplete."
                                 } catch (error: Exception) {
                                     authMessage = error.message ?: "Could not create account."
