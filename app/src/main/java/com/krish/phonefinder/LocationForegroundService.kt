@@ -249,6 +249,7 @@ class LocationForegroundService : Service() {
 
         trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
         fusedLocationClient.removeLocationUpdates(locationCallback)
+        runCatching { bleAdvertiser.stopAdvertising() }
 
         isTracking = false
 
@@ -261,6 +262,7 @@ class LocationForegroundService : Service() {
     override fun onDestroy() {
 
         fusedLocationClient.removeLocationUpdates(locationCallback)
+        runCatching { bleAdvertiser.stopAdvertising() }
 
         isTracking = false
 
