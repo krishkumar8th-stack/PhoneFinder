@@ -922,11 +922,23 @@ fun BleControls(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Keep discovery running and make sure Phone Finder is open on the other phone.",
+                        if (isScanning) {
+                            "Keep both phones nearby with Phone Finder open and Bluetooth enabled."
+                        } else {
+                            "Start discovery and make sure Phone Finder is open on the other phone."
+                        },
                         color = secondaryColor,
                         fontSize = 11.sp,
                         lineHeight = 16.sp
                     )
+                    if (isScanning) {
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(0.72f),
+                            color = blue,
+                            trackColor = blue.copy(alpha = 0.14f)
+                        )
+                    }
                 }
             } else if (nearbyDevices.isEmpty()) {
                 connectedAddresses.forEach { address ->
