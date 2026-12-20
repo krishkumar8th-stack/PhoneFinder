@@ -248,6 +248,11 @@ private fun AuthField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
+            // Keep the field surface consistently dark, including after Android autofill.
+            focusedContainerColor = AuthPanel,
+            unfocusedContainerColor = AuthPanel,
+            disabledContainerColor = AuthPanel,
+            errorContainerColor = AuthPanel,
             focusedBorderColor = AuthBlue,
             unfocusedBorderColor = Color.White.copy(alpha = .18f),
             focusedLabelColor = AuthBlue,
