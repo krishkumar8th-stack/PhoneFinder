@@ -257,6 +257,10 @@ fun PhoneFinderMap(
         Color(0xFF172033)
     }
 
+    val hasPhoneLocation =
+        (localLatitude != null && localLongitude != null) ||
+                (remoteLatitude != null && remoteLongitude != null)
+
     DisposableEffect(mapView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -473,6 +477,40 @@ fun PhoneFinderMap(
                         LatLng(localLatitude, localLongitude)
                     ),
                     800
+                )
+            }
+        }
+
+        if (!isPreview && styleLoaded && !hasPhoneLocation) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 28.dp)
+                    .background(
+                        searchCardColor.copy(alpha = 0.97f),
+                        RoundedCornerShape(20.dp)
+                    )
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "⌖",
+                    color = Color(0xFF3478F6),
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "No phone locations yet",
+                    color = searchTextColor,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Get this phone's location or connect another phone to see its location on the map.",
+                    color = if (isDark) Color(0xFFADB9CA) else Color(0xFF64748B),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
                 )
             }
         }
