@@ -55,7 +55,7 @@ class CommunityRelayService : Service() {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             } else startForeground(NOTIFICATION_ID, notification)
             scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
-            scanner.startScanning(
+            if (!scanner.isCurrentlyScanning()) scanner.startScanning(
                 onDeviceFound = { _, _ -> },
                 onError = { message -> Log.w(TAG, "Relay scan: $message") }
             )
