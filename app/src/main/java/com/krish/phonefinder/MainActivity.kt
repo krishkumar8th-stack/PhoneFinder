@@ -611,7 +611,11 @@ fun PhoneFinderApp() {
                         Manifest.permission.POST_NOTIFICATIONS
                     ) == PackageManager.PERMISSION_GRANTED
 
-        if ((fineGranted || coarseGranted) && notificationGranted) {
+        val beaconPermissionsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED &&
+             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
+
+        if ((fineGranted || coarseGranted) && notificationGranted && beaconPermissionsGranted) {
 
             startTrackingService()
 
