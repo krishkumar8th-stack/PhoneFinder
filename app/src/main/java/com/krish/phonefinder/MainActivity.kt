@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            PhoneFinderApp()
+            PhoneFinderEntry {
+                PhoneFinderApp()
+            }
         }
     }
 }
@@ -809,21 +811,9 @@ fun PhoneFinderApp() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
 
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Blue),
-
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "P",
-                                color = Color.White,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        PhoneFinderLogoMark(
+                            modifier = Modifier.size(48.dp)
+                        )
 
                         Spacer(Modifier.width(12.dp))
 
