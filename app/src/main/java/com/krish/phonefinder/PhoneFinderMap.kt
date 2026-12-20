@@ -35,23 +35,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.model.BitmapDescriptor
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
-import com.google.android.gms.maps.model.CameraUpdate
+import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.Marker
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Icon
+import org.maplibre.android.annotations.IconFactory
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-
-private fun GoogleMap.animateCamera(update: CameraUpdate, durationMs: Int) {
-    animateCamera(update, durationMs, null)
-}
 
 private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
@@ -76,7 +71,7 @@ private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     return IconFactory.getInstance(context).fromBitmap(bitmap)
 }
 
-private fun createCombinedPhoneMarkerIcon(context: Context): BitmapDescriptor {
+private fun createCombinedPhoneMarkerIcon(context: Context): Icon {
     val bitmap = Bitmap.createBitmap(88, 80, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
