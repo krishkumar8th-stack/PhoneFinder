@@ -99,7 +99,8 @@ class BleGattManager(context: Context) {
 
         val message = value.toString(Charsets.UTF_8).trim()
 
-        Log.d(TAG, "Received: $message")
+        // Do not write coordinates or arbitrary peer-provided text to logcat.
+        Log.d(TAG, "Received BLE payload (" + value.size + " bytes)")
 
         mainHandler.post {
             if (message.startsWith("L,")) {
