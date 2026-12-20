@@ -6,7 +6,7 @@ import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
 const normalizeEmail = value => String(value || "").trim().toLowerCase();
-const validEmail = value => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
+const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const passwordOkay = value => typeof value === "string" && value.length >= 8 && value.length <= 72;
 
 function issueToken(user) {
