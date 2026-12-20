@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "phone-finder-backend/**"
+      - ".github/workflows/backend-checks.yml"
 jobs:
   test:
     runs-on: ubuntu-latest
