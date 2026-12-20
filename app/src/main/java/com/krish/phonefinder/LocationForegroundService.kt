@@ -37,7 +37,7 @@ class LocationForegroundService : Service() {
         LocationServices.getFusedLocationProviderClient(this)
     }
 
-    private var isTracking = false
+    private var isTracking = false\n\n    private val bleAdvertiser by lazy { BleAdvertiser(this) }
 
     private val locationCallback = object : LocationCallback() {
 
@@ -155,7 +155,7 @@ class LocationForegroundService : Service() {
                 )
             }
 
-            val request = LocationRequest.Builder(
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_BEACON_TOKEN, null)?.let { token ->\n                bleAdvertiser.startAdvertising(token)\n            }\n\n            val request = LocationRequest.Builder(
                 Priority.PRIORITY_HIGH_ACCURACY,
                 10000L
             )
@@ -275,7 +275,7 @@ class LocationForegroundService : Service() {
     companion object {
 
         private const val PREFS_NAME = "phone_finder_tracking"
-        private const val KEY_TRACKING_ACTIVE = "lost_mode_active"
+        private const val KEY_TRACKING_ACTIVE = "lost_mode_active"\n        const val KEY_BEACON_TOKEN = "lost_mode_beacon_token"
 
         const val ACTION_START =
             "com.krish.phonefinder.ACTION_START_TRACKING"
