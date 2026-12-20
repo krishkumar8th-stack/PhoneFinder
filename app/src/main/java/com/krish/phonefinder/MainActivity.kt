@@ -116,12 +116,19 @@ fun PhoneFinderApp() {
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var registeredDeviceId by remember { mutableStateOf<String?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
+    var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
 
     suspend fun registerAndSyncCloudData() {
         try {
             val androidId = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: return
             val response = authRepository.registerDevice(androidId, "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80), Build.MANUFACTURER, Build.MODEL)
             registeredDeviceId = response.optJSONObject("device")?.optString("_id")?.takeIf { it.isNotBlank() && it != "null" }
+            val devices = authRepository.getDevices().optJSONArray("devices")
+            if (devices != null) {
+                cloudDeviceNames = (0 until devices.length()).mapNotNull { index ->
+                    devices.optJSONObject(index)?.optString("deviceName")?.takeIf { it.isNotBlank() }
+                }
+            }
             val history = authRepository.getLocations().optJSONArray("locations")
             if (history != null) {
                 cloudLocations = (0 until history.length()).mapNotNull { index ->
@@ -810,6 +817,7 @@ fun PhoneFinderApp() {
                     DevicesScreen(
                         modifier = Modifier.weight(1f),
                         isDark = isDark,
+                        cloudDevices = cloudDeviceNames,
                         onRemoteLocationReceived = { lat, lon ->
                             remoteLatitude = lat
                             remoteLongitude = lon
