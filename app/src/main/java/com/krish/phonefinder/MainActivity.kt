@@ -940,6 +940,11 @@ fun PhoneFinderApp() {
             else {
                 HomeDashboard(
                     isDark = isDark,
+                    displayName = signedInUser?.optString("name")?.trim()
+                        ?.takeIf { it.isNotEmpty() && it != "null" }
+                        ?: signedInUser?.optString("email")?.substringBefore("@")
+                            ?.takeIf { it.isNotBlank() }
+                        ?: "Guest",
                     batteryPercent = batteryPercent,
                     locationText = locationText,
                     latitude = latitude?.toDoubleOrNull(),
