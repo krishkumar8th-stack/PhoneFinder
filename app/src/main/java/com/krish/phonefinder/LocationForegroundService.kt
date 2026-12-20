@@ -12,6 +12,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class LocationForegroundService : Service() {
 
@@ -38,6 +41,8 @@ class LocationForegroundService : Service() {
     }
 
     private var isTracking = false
+    private var alarmRingtone: Ringtone? = null
+    private var alarmStopAt = 0L
 
     private val bleAdvertiser by lazy { BleAdvertiser(this) }
 
@@ -136,6 +141,7 @@ class LocationForegroundService : Service() {
         }
 
         trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, true).apply()
+        startRemoteAlarmPolling()
 
         try {
 
@@ -198,6 +204,52 @@ class LocationForegroundService : Service() {
         }
     }
 
+
+    /**
+     * The owner app queues an authenticated one-shot alarm. The lost device
+     * polls only during its visible Lost Mode foreground-service session.
+     */
+    private fun startRemoteAlarmPolling() {
+        val deviceId = trackingPreferences().getString(KEY_REGISTERED_DEVICE_ID, null)
+            ?: return
+        serviceScope.launch {
+            while (trackingPreferences().getBoolean(KEY_TRACKING_ACTIVE, false)) {
+                try {
+                    val response = AuthRepository(applicationContext).pollRemoteAlarm(deviceId)
+                    if (response.optJSONObject("command") != null) playRemoteAlarm()
+                } catch (error: Exception) {
+                    Log.w(TAG, "Remote alarm check unavailable: ${error.message}")
+                }
+                delay(12_000L)
+            }
+        }
+    }
+
+    private fun playRemoteAlarm() {
+        try {
+            stopRemoteAlarm()
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            if (uri != null) {
+                alarmRingtone = RingtoneManager.getRingtone(applicationContext, uri)
+                alarmRingtone?.play()
+                alarmStopAt = System.currentTimeMillis() + 30_000L
+                serviceScope.launch {
+                    delay(30_000L)
+                    if (System.currentTimeMillis() >= alarmStopAt) stopRemoteAlarm()
+                }
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to play remote alarm: ${error.message}")
+        }
+    }
+
+    private fun stopRemoteAlarm() {
+        runCatching { alarmRingtone?.stop() }
+        alarmRingtone = null
+        alarmStopAt = 0L
+    }
+
     private fun createNotificationChannel() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -255,6 +307,7 @@ class LocationForegroundService : Service() {
         runCatching { bleAdvertiser.stopAdvertising() }
 
         isTracking = false
+        stopRemoteAlarm()
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -268,6 +321,7 @@ class LocationForegroundService : Service() {
         runCatching { bleAdvertiser.stopAdvertising() }
 
         isTracking = false
+        stopRemoteAlarm()
 
         serviceScope.cancel()
 
@@ -288,6 +342,7 @@ class LocationForegroundService : Service() {
         private const val PREFS_NAME = "phone_finder_tracking"
         private const val KEY_TRACKING_ACTIVE = "lost_mode_active"
         const val KEY_BEACON_TOKEN = "lost_mode_beacon_token"
+        const val KEY_REGISTERED_DEVICE_ID = "registered_device_id"
 
         const val ACTION_START =
             "com.krish.phonefinder.ACTION_START_TRACKING"
