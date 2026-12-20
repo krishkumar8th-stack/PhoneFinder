@@ -45,7 +45,7 @@ class AuthApi(
     suspend fun getLocations(token: String): JSONObject =
         authorized("api/locations?limit=500", token, "GET")
 
-    suspend fun setLostMode(token: String, deviceId: String, active: Boolean): JSONObject =
+    suspend fun setRelayOptIn(token: String, enabled: Boolean): JSONObject =\n        authorized("api/relay/opt-in", token, "PUT", JSONObject().put("enabled", enabled))\n\n    suspend fun getRelayOptIn(token: String): JSONObject =\n        authorized("api/relay/opt-in", token, "GET")\n\n    suspend fun provisionRelayBeacon(token: String, deviceId: String): JSONObject =\n        authorized("api/relay/beacons/$deviceId", token, "POST", JSONObject())\n\n    suspend fun uploadRelaySighting(token: String, beaconToken: String, latitude: Double, longitude: Double, accuracyMeters: Float?, rssi: Int): JSONObject =\n        authorized("api/relay/sightings", token, "POST", JSONObject()\n            .put("beaconToken", beaconToken).put("latitude", latitude).put("longitude", longitude)\n            .put("accuracyMeters", accuracyMeters?.toDouble() ?: JSONObject.NULL)\n            .put("rssi", rssi).put("seenAt", java.time.Instant.now().toString()))\n\n    suspend fun getRelaySightings(token: String, deviceId: String): JSONObject =\n        authorized("api/relay/sightings/$deviceId", token, "GET")\n\n    suspend fun setLostMode(token: String, deviceId: String, active: Boolean): JSONObject =
         authorized("api/lost-mode/$deviceId", token, "PUT", JSONObject().put("isActive", active))
 
     suspend fun getLostMode(token: String, deviceId: String): JSONObject =
