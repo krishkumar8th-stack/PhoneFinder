@@ -152,7 +152,9 @@ fun PhoneFinderApp() {
                 .onSuccess { restoredUser ->
                     signedInUser = restoredUser
                     hasEnteredApp = restoredUser != null
-                    if (restoredUser != null) registerAndSyncCloudData()
+                    if (restoredUser != null) {
+                        coroutineScope.launch { registerAndSyncCloudData() }
+                    }
                 }
         }
         sessionChecked = true
@@ -637,9 +639,10 @@ fun PhoneFinderApp() {
                             if (user != null) {
                                 signedInUser = user
                                 isGuest = false
-                                registerAndSyncCloudData()
                                 hasEnteredApp = true
                                 selectedTab = "Home"
+                                // Open the app immediately; cloud device/history sync must not block login.
+                                coroutineScope.launch { registerAndSyncCloudData() }
                             } else authMessage = "Login response was incomplete."
                         } catch (error: Exception) {
                             authMessage = error.message ?: "Unable to sign in. Check your connection."
@@ -656,9 +659,10 @@ fun PhoneFinderApp() {
                             if (user != null) {
                                 signedInUser = user
                                 isGuest = false
-                                registerAndSyncCloudData()
                                 hasEnteredApp = true
                                 selectedTab = "Home"
+                                // Finish account creation first; sync cloud data in the background.
+                                coroutineScope.launch { registerAndSyncCloudData() }
                             } else authMessage = "Account response was incomplete."
                         } catch (error: Exception) {
                             authMessage = error.message ?: "Could not create account."
