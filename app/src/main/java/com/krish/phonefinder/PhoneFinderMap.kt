@@ -53,7 +53,7 @@ private fun GoogleMap.animateCamera(update: CameraUpdate, durationMs: Int) {
     animateCamera(update, durationMs, null)
 }
 
-private fun createPhoneMarkerIcon(context: Context, color: Int): BitmapDescriptor {
+private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -73,7 +73,7 @@ private fun createPhoneMarkerIcon(context: Context, color: Int): BitmapDescripto
     paint.color = AndroidColor.WHITE
     canvas.drawCircle(32f, 29f, 9f, paint)
 
-    return BitmapDescriptorFactory.fromBitmap(bitmap)
+    return IconFactory.getInstance(context).fromBitmap(bitmap)
 }
 
 private fun createCombinedPhoneMarkerIcon(context: Context): BitmapDescriptor {
@@ -219,10 +219,11 @@ fun PhoneFinderMap(
     val scope = rememberCoroutineScope()
 
     val mapView = remember {
+        MapLibre.getInstance(context)
         MapView(context).also { it.onCreate(null) }
     }
 
-    var map by remember { mutableStateOf<GoogleMap?>(null) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleLoaded by remember { mutableStateOf(false) }
 
     var localMarker by remember { mutableStateOf<Marker?>(null) }
@@ -328,13 +329,14 @@ fun PhoneFinderMap(
             modifier = Modifier.fillMaxSize(),
             factory = { mapView },
             update = { view ->
-                view.getMapAsync { googleMap ->
+                view.getMapAsync { mapLibreMap ->
                     if (map == null) {
-                        map = googleMap
-                        googleMap.mapType = GoogleMap.MAP_TYPE_NORMAL
-                        googleMap.uiSettings.isCompassEnabled = true
-                        googleMap.uiSettings.isMapToolbarEnabled = false
-                        styleLoaded = true
+                        map = mapLibreMap
+                        mapLibreMap.setStyle(
+                            "https://tiles.openfreemap.org/styles/liberty"
+                        ) {
+                            styleLoaded = true
+                        }
                     }
                 }
             }
@@ -361,8 +363,8 @@ fun PhoneFinderMap(
                     ) < 20.0
 
             if (phonesAreTogether) {
-                localMarker?.let { it.remove() }
-                remoteMarker?.let { it.remove() }
+                localMarker?.let { currentMap.removeMarker(it) }
+                remoteMarker?.let { currentMap.removeMarker(it) }
                 localMarker = null
                 remoteMarker = null
 
@@ -382,7 +384,7 @@ fun PhoneFinderMap(
                     combinedMarker?.position = sharedPosition
                 }
             } else {
-                combinedMarker?.let { it.remove() }
+                combinedMarker?.let { currentMap.removeMarker(it) }
                 combinedMarker = null
 
                 if (hasLocal) {
@@ -618,7 +620,7 @@ fun PhoneFinderMap(
 
                                         map?.let { currentMap ->
                                             searchMarker?.let {
-                                                it.remove()
+                                                currentMap.removeMarker(it)
                                             }
 
                                             searchMarker = currentMap.addMarker(
@@ -740,11 +742,7 @@ fun PhoneFinderMap(
 
                 MapControlButton("N", "Reset map direction to north", isDark) {
                     map?.animateCamera(
-                        CameraUpdateFactory.newCameraPosition(
-                                CameraPosition.Builder(currentMap.cameraPosition)
-                                    .bearing(0f)
-                                    .build()
-                            ),
+                        CameraUpdateFactory.bearingTo(0.0),
                         400
                     )
                 }
