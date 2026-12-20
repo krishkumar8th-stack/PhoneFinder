@@ -18,20 +18,11 @@ class AuthApi(
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun requestSignupOtp(email: String) =
-        post("api/auth/signup/request-otp", JSONObject().put("email", email))
-
-    suspend fun verifySignupOtp(email: String, name: String, password: String, code: String) =
-        post("api/auth/signup/verify-otp", JSONObject().put("email", email).put("name", name).put("password", password).put("code", code))
+    suspend fun signup(name: String, email: String, password: String) =
+        post("api/auth/signup", JSONObject().put("name", name).put("email", email).put("password", password))
 
     suspend fun login(email: String, password: String) =
         post("api/auth/login", JSONObject().put("email", email).put("password", password))
-
-    suspend fun requestPasswordOtp(email: String) =
-        post("api/auth/password/request-otp", JSONObject().put("email", email))
-
-    suspend fun resetPassword(email: String, code: String, newPassword: String) =
-        post("api/auth/password/reset", JSONObject().put("email", email).put("code", code).put("newPassword", newPassword))
 
     suspend fun currentUser(token: String): JSONObject = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(endpoint("api/auth/me"))
