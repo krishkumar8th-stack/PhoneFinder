@@ -921,6 +921,11 @@ fun PhoneFinderApp() {
                                 try {
                                     val result = authRepository.login(email, password)
                                     signedInUser = result.optJSONObject("user")
+                                    if (signedInUser != null) {
+                                        isGuest = false
+                                        hasEnteredApp = true
+                                        selectedTab = "Home"
+                                    }
                                     authMessage = if (signedInUser != null) "Signed in successfully." else "Login response was incomplete."
                                 } catch (error: Exception) {
                                     authMessage = error.message ?: "Unable to sign in. Check your connection."
@@ -949,6 +954,11 @@ fun PhoneFinderApp() {
                                 try {
                                     val result = authRepository.verifySignupOtp(email, name, password, code)
                                     signedInUser = result.optJSONObject("user")
+                                    if (signedInUser != null) {
+                                        isGuest = false
+                                        hasEnteredApp = true
+                                        selectedTab = "Home"
+                                    }
                                     authMessage = if (signedInUser != null) "Account created successfully." else "Account response was incomplete."
                                 } catch (error: Exception) { authMessage = error.message ?: "Could not create account." }
                                 finally { authLoading = false }
