@@ -70,7 +70,7 @@
         <service
             android:name=".LocationForegroundService"
             android:exported="false"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location|connectedDevice" />
 
     </application>
 
