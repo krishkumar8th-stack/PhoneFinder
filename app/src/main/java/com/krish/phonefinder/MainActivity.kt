@@ -889,7 +889,7 @@ fun PhoneFinderApp() {
                     longitude = longitude,
                     onStartTracking = { startTracking() },
                     onStopTracking = { stopTracking() },
-                    onOpenMap = { selectedTab = "Map" },
+                    onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
 
