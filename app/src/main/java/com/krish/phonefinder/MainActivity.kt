@@ -1159,11 +1159,22 @@ fun PhoneFinderApp() {
                                 authMessage = null
                                 try {
                                     authRepository.deleteAccount(password)
+                                    context.startService(Intent(context, CommunityRelayService::class.java).apply {
+                                        action = CommunityRelayService.ACTION_STOP
+                                    })
+                                    context.startService(Intent(context, LocationForegroundService::class.java).apply {
+                                        action = LocationForegroundService.ACTION_STOP
+                                    })
+                                    context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
+                                        .edit().putBoolean("lost_mode_active", false).remove(LocationForegroundService.KEY_BEACON_TOKEN).apply()
                                     authRepository.logout()
                                     signedInUser = null
                                     registeredDeviceId = null
                                     cloudLocations = emptyList()
                                     cloudDeviceNames = emptyList()
+                                    cloudDevices = emptyList()
+                                    selectedCloudDeviceId = null
+                                    relayEnabled = false
                                     isGuest = false
                                     hasEnteredApp = false
                                     selectedTab = "Home"
