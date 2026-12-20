@@ -68,6 +68,11 @@
         </activity>
 
         <service
+            android:name=".CommunityRelayService"
+            android:exported="false"
+            android:foregroundServiceType="location|connectedDevice" />
+
+        <service
             android:name=".LocationForegroundService"
             android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
