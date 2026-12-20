@@ -292,7 +292,7 @@ fun PhoneFinderApp() {
 
     // Fetch the latest community sighting while the owner views Lost Mode or the map.
     LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, isTracking, signedInUser) {
-        val deviceId = selectedCloudDeviceId ?: registeredDeviceId
+        val deviceId = registeredDeviceId
         if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
             while (true) {
                 runCatching { authRepository.getRelaySightings(deviceId) }
