@@ -30,12 +30,19 @@ async function createAndSendOtp(email, purpose) {
 
   const code = generateOtp();
   await EmailOtp.deleteMany({ email, purpose });
-  await EmailOtp.create({
+  const challenge = await EmailOtp.create({
     email, purpose, codeHash: hashOtp(code),
     expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000),
     lastSentAt: new Date()
   });
-  await sendOtpEmail(email, code, purpose);
+
+  try {
+    await sendOtpEmail(email, code, purpose);
+  } catch (error) {
+    // Do not leave an unusable OTP or block the user behind the resend cooldown.
+    await EmailOtp.deleteOne({ _id: challenge._id });
+    throw error;
+  }
 }
 
 router.post("/signup/request-otp", async (req, res, next) => {
