@@ -56,7 +56,8 @@ import com.krish.phonefinder.data.LocationEntity
 import com.krish.phonefinder.auth.AuthRepository
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch\nimport kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 import java.text.SimpleDateFormat
 import java.util.Date
