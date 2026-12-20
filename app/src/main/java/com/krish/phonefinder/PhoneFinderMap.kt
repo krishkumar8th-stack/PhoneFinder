@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -670,7 +672,7 @@ fun PhoneFinderMap(
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MapControlButton("◎") {
+                MapControlButton("◎", "Center on my phone", isDark) {
                     if (localLatitude != null && localLongitude != null) {
                         map?.animateCamera(
                             CameraUpdateFactory.newLatLngZoom(
@@ -682,21 +684,21 @@ fun PhoneFinderMap(
                     }
                 }
 
-                MapControlButton("+") {
+                MapControlButton("+", "Zoom in", isDark) {
                     map?.animateCamera(
                         CameraUpdateFactory.zoomIn(),
                         250
                     )
                 }
 
-                MapControlButton("−") {
+                MapControlButton("−", "Zoom out", isDark) {
                     map?.animateCamera(
                         CameraUpdateFactory.zoomOut(),
                         250
                     )
                 }
 
-                MapControlButton("N") {
+                MapControlButton("N", "Reset map direction to north", isDark) {
                     map?.animateCamera(
                         CameraUpdateFactory.bearingTo(0.0),
                         400
@@ -751,24 +753,27 @@ fun PhoneFinderMap(
 @Composable
 private fun MapControlButton(
     label: String,
+    description: String,
+    isDark: Boolean,
     onClick: () -> Unit
 ) {
+    val buttonColor = if (isDark) Color(0xFF182438) else Color.White
+    val contentColor = if (isDark) Color(0xFFF3F6FC) else Color(0xFF17212B)
+    val outlineColor = if (isDark) Color(0xFF33445E) else Color(0xFFE4EAF2)
     Surface(
         modifier = Modifier
             .size(46.dp)
+            .semantics { contentDescription = description }
             .clickable { onClick() },
         shape = RoundedCornerShape(15.dp),
-        color = Color.White,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            Color(0xFFE4EAF2)
-        ),
+        color = buttonColor,
+        border = androidx.compose.foundation.BorderStroke(1.dp, outlineColor),
         shadowElevation = 5.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 label,
-                color = Color(0xFF17212B),
+                color = contentColor,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold
             )
