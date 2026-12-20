@@ -35,20 +35,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import org.maplibre.android.MapLibre
-import org.maplibre.android.annotations.Marker
-import org.maplibre.android.annotations.MarkerOptions
-import org.maplibre.android.annotations.Icon
-import org.maplibre.android.annotations.IconFactory
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.BitmapDescriptor
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.Marker
+import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.gms.maps.model.CameraUpdate
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
+private fun GoogleMap.animateCamera(update: CameraUpdate, durationMs: Int) {
+    animateCamera(update, durationMs, null)
+}
+
+private fun createPhoneMarkerIcon(context: Context, color: Int): BitmapDescriptor {
     val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -68,10 +73,10 @@ private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     paint.color = AndroidColor.WHITE
     canvas.drawCircle(32f, 29f, 9f, paint)
 
-    return IconFactory.getInstance(context).fromBitmap(bitmap)
+    return BitmapDescriptorFactory.fromBitmap(bitmap)
 }
 
-private fun createCombinedPhoneMarkerIcon(context: Context): Icon {
+private fun createCombinedPhoneMarkerIcon(context: Context): BitmapDescriptor {
     val bitmap = Bitmap.createBitmap(88, 80, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -94,7 +99,7 @@ private fun createCombinedPhoneMarkerIcon(context: Context): Icon {
 
     drawPin(28f, AndroidColor.rgb(52, 120, 246))
     drawPin(60f, AndroidColor.rgb(18, 184, 134))
-    return IconFactory.getInstance(context).fromBitmap(bitmap)
+    return BitmapDescriptorFactory.fromBitmap(bitmap)
 }
 
 private fun distanceBetweenMeters(
@@ -214,11 +219,10 @@ fun PhoneFinderMap(
     val scope = rememberCoroutineScope()
 
     val mapView = remember {
-        MapLibre.getInstance(context)
         MapView(context).also { it.onCreate(null) }
     }
 
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var map by remember { mutableStateOf<GoogleMap?>(null) }
     var styleLoaded by remember { mutableStateOf(false) }
 
     var localMarker by remember { mutableStateOf<Marker?>(null) }
@@ -324,15 +328,13 @@ fun PhoneFinderMap(
             modifier = Modifier.fillMaxSize(),
             factory = { mapView },
             update = { view ->
-                view.getMapAsync { mapLibreMap ->
+                view.getMapAsync { googleMap ->
                     if (map == null) {
-                        map = mapLibreMap
-
-                        mapLibreMap.setStyle(
-                            "https://tiles.openfreemap.org/styles/liberty"
-                        ) {
-                            styleLoaded = true
-                        }
+                        map = googleMap
+                        googleMap.mapType = GoogleMap.MAP_TYPE_NORMAL
+                        googleMap.uiSettings.isCompassEnabled = true
+                        googleMap.uiSettings.isMapToolbarEnabled = false
+                        styleLoaded = true
                     }
                 }
             }
@@ -359,8 +361,8 @@ fun PhoneFinderMap(
                     ) < 20.0
 
             if (phonesAreTogether) {
-                localMarker?.let { currentMap.removeMarker(it) }
-                remoteMarker?.let { currentMap.removeMarker(it) }
+                localMarker?.let { it.remove() }
+                remoteMarker?.let { it.remove() }
                 localMarker = null
                 remoteMarker = null
 
@@ -380,7 +382,7 @@ fun PhoneFinderMap(
                     combinedMarker?.position = sharedPosition
                 }
             } else {
-                combinedMarker?.let { currentMap.removeMarker(it) }
+                combinedMarker?.let { it.remove() }
                 combinedMarker = null
 
                 if (hasLocal) {
@@ -616,7 +618,7 @@ fun PhoneFinderMap(
 
                                         map?.let { currentMap ->
                                             searchMarker?.let {
-                                                currentMap.removeMarker(it)
+                                                it.remove()
                                             }
 
                                             searchMarker = currentMap.addMarker(
@@ -738,7 +740,11 @@ fun PhoneFinderMap(
 
                 MapControlButton("N", "Reset map direction to north", isDark) {
                     map?.animateCamera(
-                        CameraUpdateFactory.bearingTo(0.0),
+                        CameraUpdateFactory.newCameraPosition(
+                                CameraPosition.Builder(currentMap.cameraPosition)
+                                    .bearing(0f)
+                                    .build()
+                            ),
                         400
                     )
                 }
