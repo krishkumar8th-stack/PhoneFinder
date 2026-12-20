@@ -94,7 +94,7 @@ private fun createCombinedPhoneMarkerIcon(context: Context): Icon {
 
     drawPin(28f, AndroidColor.rgb(52, 120, 246))
     drawPin(60f, AndroidColor.rgb(18, 184, 134))
-    return BitmapDescriptorFactory.fromBitmap(bitmap)
+    return IconFactory.getInstance(context).fromBitmap(bitmap)
 }
 
 private fun distanceBetweenMeters(
