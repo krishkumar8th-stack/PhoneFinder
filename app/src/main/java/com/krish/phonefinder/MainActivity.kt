@@ -1114,17 +1114,32 @@ fun PhoneFinderApp() {
                         name = user.optString("name"),
                         email = user.optString("email"),
                         onLogout = {
-                            authRepository.logout()
-                            signedInUser = null
-                            registeredDeviceId = null
-                            cloudLocations = emptyList()
-                            cloudDeviceNames = emptyList()
-                            cloudDevices = emptyList()
-                            selectedCloudDeviceId = null
-                            isGuest = false
-                            hasEnteredApp = false
-                            selectedTab = "Home"
-                            authMessage = "You have been signed out."
+                            coroutineScope.launch {
+                                registeredDeviceId?.let { id ->
+                                    runCatching { authRepository.setLostMode(id, false) }
+                                }
+                                runCatching { authRepository.setRelayOptIn(false) }
+                                context.startService(Intent(context, CommunityRelayService::class.java).apply {
+                                    action = CommunityRelayService.ACTION_STOP
+                                })
+                                context.startService(Intent(context, LocationForegroundService::class.java).apply {
+                                    action = LocationForegroundService.ACTION_STOP
+                                })
+                                context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("lost_mode_active", false).remove(LocationForegroundService.KEY_BEACON_TOKEN).apply()
+                                authRepository.logout()
+                                signedInUser = null
+                                registeredDeviceId = null
+                                cloudLocations = emptyList()
+                                cloudDeviceNames = emptyList()
+                                cloudDevices = emptyList()
+                                selectedCloudDeviceId = null
+                                relayEnabled = false
+                                isGuest = false
+                                hasEnteredApp = false
+                                selectedTab = "Home"
+                                authMessage = "You have been signed out."
+                            }
                         },
                         onChangePassword = { current, new ->
                             coroutineScope.launch {
