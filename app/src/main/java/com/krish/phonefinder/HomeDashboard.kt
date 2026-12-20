@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun HomeDashboard(
     isDark: Boolean,
+    displayName: String,
     batteryPercent: Int?,
     locationText: String,
     latitude: Double?,
@@ -77,12 +78,18 @@ fun HomeDashboard(
             PhoneFinderLogoMark(Modifier.size(46.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Welcome back", color = secondary, fontSize = 12.sp)
                 Text(
-                    "Phone Finder",
+                    if (displayName.equals("Guest", ignoreCase = true)) "Welcome" else "Welcome back",
+                    color = secondary,
+                    fontSize = 12.sp
+                )
+                Text(
+                    displayName,
                     color = text,
                     fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Surface(
