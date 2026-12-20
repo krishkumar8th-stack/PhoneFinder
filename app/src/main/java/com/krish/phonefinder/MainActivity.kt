@@ -478,40 +478,37 @@ fun PhoneFinderApp() {
     // TRACKING SERVICE
 
     fun startTrackingService() {
-
-        val serviceIntent = Intent(
-            context,
-            LocationForegroundService::class.java
-        ).apply {
-            action = LocationForegroundService.ACTION_START
-        }
-
-        try {
-
-            ContextCompat.startForegroundService(
-                context,
-                serviceIntent
-            )
-
-            isTracking = true
-            locationText = "Live tracking active"
-            registeredDeviceId?.let { deviceId ->
-                coroutineScope.launch {
-                    runCatching { authRepository.setLostMode(deviceId, true) }
+        coroutineScope.launch {
+            var beaconToken: String? = null
+            val deviceId = registeredDeviceId
+            if (signedInUser != null && deviceId != null) {
+                runCatching { authRepository.provisionRelayBeacon(deviceId).optString("beaconToken") }
+                    .onSuccess { token ->
+                        if (token.isNotBlank() && token != "null") {
+                            beaconToken = token
+                            context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
+                                .edit().putString(LocationForegroundService.KEY_BEACON_TOKEN, token).apply()
+                        }
+                    }
+                    .onFailure { android.util.Log.w("PhoneFinder", "Beacon provisioning unavailable", it) }
+            }
+            val serviceIntent = Intent(context, LocationForegroundService::class.java).apply {
+                action = LocationForegroundService.ACTION_START
+                beaconToken?.let { putExtra(LocationForegroundService.KEY_BEACON_TOKEN, it) }
+            }
+            try {
+                ContextCompat.startForegroundService(context, serviceIntent)
+                isTracking = true
+                locationText = if (beaconToken != null) "Lost Mode and BLE beacon active" else "Live tracking active"
+                deviceId?.let { id ->
+                    runCatching { authRepository.setLostMode(id, true) }
                         .onFailure { android.util.Log.w("PhoneFinder", "Lost Mode cloud sync failed", it) }
                 }
+            } catch (e: Exception) {
+                isTracking = false
+                locationText = "Unable to start tracking"
+                android.util.Log.e("PhoneFinder", "Service start failed", e)
             }
-
-        } catch (e: Exception) {
-
-            isTracking = false
-            locationText = "Unable to start tracking"
-
-            android.util.Log.e(
-                "PhoneFinder",
-                "Service start failed",
-                e
-            )
         }
     }
 
