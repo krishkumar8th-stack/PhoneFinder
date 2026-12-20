@@ -33,7 +33,7 @@ router.post("/beacons/:deviceId", async (req, res, next) => {
     const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("+beaconToken");
     if (!device) return res.status(404).json({ message: "Registered device not found." });
     if (!device.beaconToken) {
-      device.beaconToken = randomBytes(16).toString("hex");
+      device.beaconToken = randomBytes(12).toString("hex");
       await device.save();
     }
     res.json({ beaconToken: device.beaconToken });
@@ -43,7 +43,7 @@ router.post("/beacons/:deviceId", async (req, res, next) => {
 router.post("/sightings", async (req, res, next) => {
   try {
     const { beaconToken, latitude, longitude, rssi, accuracyMeters, seenAt } = req.body;
-    if (typeof beaconToken !== "string" || !/^[a-f0-9]{32}$/.test(beaconToken) ||
+    if (typeof beaconToken !== "string" || !/^[a-f0-9]{24}$/.test(beaconToken) ||
         !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
         !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
         !Number.isInteger(rssi) || rssi < -127 || rssi > 0 ||
