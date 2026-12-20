@@ -219,9 +219,9 @@ fun PhoneFinderAuthScreen(
             }
             Spacer(Modifier.height(10.dp))
             TextButton(onClick = onContinueWithoutAccount) {
-                Text("Continue without account", color = AuthMuted, fontSize = 13.sp)
+                Text("Continue as Guest", color = AuthMuted, fontSize = 13.sp)
             }
-            Text("Local BLE features remain available without cloud login.", color = AuthMuted.copy(alpha = .75f), fontSize = 11.sp, textAlign = TextAlign.Center)
+            Text("Guest access: basic Bluetooth discovery and connection. Sign in to unlock Map, Lost Mode, History and account features.", color = AuthMuted.copy(alpha = .75f), fontSize = 11.sp, textAlign = TextAlign.Center)
         }
     }
 }
