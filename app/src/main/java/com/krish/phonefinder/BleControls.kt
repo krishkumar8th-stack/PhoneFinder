@@ -647,13 +647,12 @@ fun BleControls(
 
         scanner.onDeviceAddressFound = { deviceId, address ->
             mainHandler.post {
-                val index = nearbyDevices.indexOfFirst {
-                    it.id == deviceId
-                }
-
+                val index = nearbyDevices.indexOfFirst { it.address == address }
                 if (index >= 0) {
-                    nearbyDevices[index] =
-                        nearbyDevices[index].copy(address = address)
+                    nearbyDevices[index] = nearbyDevices[index].copy(
+                        id = deviceId,
+                        isPhoneFinder = true
+                    )
                 } else {
                     nearbyDevices.add(
                         NearbyBleDevice(deviceId, deviceId, -100, address, true)
