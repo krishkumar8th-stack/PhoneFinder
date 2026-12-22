@@ -88,11 +88,21 @@ class AuthApi(
     suspend fun provisionRelayBeacon(token: String, deviceId: String): JSONObject =
         authorized("api/relay/beacons/$deviceId", token, "POST", JSONObject())
 
-    suspend fun uploadRelaySighting(token: String, beaconToken: String, latitude: Double, longitude: Double, accuracyMeters: Float?, rssi: Int): JSONObject =
-        authorized("api/relay/sightings", token, "POST", JSONObject()
-            .put("beaconToken", beaconToken).put("latitude", latitude).put("longitude", longitude)
-            .put("accuracyMeters", accuracyMeters?.toDouble() ?: JSONObject.NULL)
-            .put("rssi", rssi).put("seenAt", java.time.Instant.now().toString()))
+    suspend fun uploadRelaySighting(
+        token: String,
+        beaconToken: String,
+        latitude: Double,
+        longitude: Double,
+        accuracyMeters: Float?,
+        rssi: Int,
+        seenAt: Long = System.currentTimeMillis()
+    ): JSONObject = authorized("api/relay/sightings", token, "POST", JSONObject()
+        .put("beaconToken", beaconToken)
+        .put("latitude", latitude)
+        .put("longitude", longitude)
+        .put("accuracyMeters", accuracyMeters?.toDouble() ?: JSONObject.NULL)
+        .put("rssi", rssi)
+        .put("seenAt", java.time.Instant.ofEpochMilli(seenAt).toString()))
 
     suspend fun getRelaySightings(token: String, deviceId: String): JSONObject =
         authorized("api/relay/sightings/$deviceId", token, "GET")
