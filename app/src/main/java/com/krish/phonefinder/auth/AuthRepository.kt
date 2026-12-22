@@ -7,6 +7,10 @@ import org.json.JSONObject
 class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
     private val tokenStore = SecureTokenStore(context)
 
+    init {
+        api.onUnauthorized = tokenStore::clear
+    }
+
     suspend fun signup(name: String, email: String, password: String): JSONObject =
         api.signup(name, email, password).also(::persistSession)
 
