@@ -1144,8 +1144,10 @@ fun PhoneFinderApp() {
                         PhoneFinderMap(
                             localLatitude = latitude?.toDoubleOrNull(),
                             localLongitude = longitude?.toDoubleOrNull(),
-                            remoteLatitude = remoteLatitude,
-                            remoteLongitude = remoteLongitude,
+                            // Do not plot this phone's own cloud copy as a second phone.
+                            // A remote marker is valid only when another registered device is selected.
+                            remoteLatitude = if (selectedCloudDeviceId != null && selectedCloudDeviceId != registeredDeviceId) remoteLatitude else null,
+                            remoteLongitude = if (selectedCloudDeviceId != null && selectedCloudDeviceId != registeredDeviceId) remoteLongitude else null,
                             isTracking = isTracking,
                             isDark = isDark,
                             isPreview = false,
