@@ -135,27 +135,31 @@ class BleAdvertiser(context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun stopAdvertising() {
+    fun stopAdvertising(): Boolean {
         val advertiser = activeAdvertiser
         val callback = activeCallback
         callbackGeneration++
         activeAdvertiser = null
         activeCallback = null
+        var stopped = true
         try {
             if (advertiser != null && callback != null) {
                 advertiser.stopAdvertising(callback)
             }
             updateStatus("BLE ADVERTISING STOPPED")
         } catch (e: SecurityException) {
+            stopped = false
             updateStatus("Bluetooth permission missing while stopping")
             Log.e("PhoneFinderBLE", "Stop permission error", e)
         } catch (e: Exception) {
+            stopped = false
             updateStatus("Advertising stop error: ${e.message}")
             Log.e("PhoneFinderBLE", "Stop advertising error", e)
         } finally {
             isAdvertising = false
             isStarting = false
         }
+        return stopped
     }
 
     fun isCurrentlyAdvertising(): Boolean = isAdvertising
