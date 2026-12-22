@@ -35,11 +35,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.min
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class CommunityRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var scanner: BleScanner
     private lateinit var auth: AuthRepository
+    private lateinit var gatt: BleGattManager
+    private lateinit var peerAdvertiser: BleAdvertiser
+    @Volatile private var connectingPeer: String? = null
+    @Volatile private var lastPeerBatchAt = 0L
+    private val transferIds = AtomicInteger(1)
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val lastUpload = ConcurrentHashMap<String, Long>()
     private val relayQueue by lazy { LocationDatabase.getDatabase(this).relayPendingSightingDao() }
@@ -61,6 +67,8 @@ class CommunityRelayService : Service() {
         super.onCreate()
         auth = AuthRepository(this)
         scanner = BleScanner(this)
+        gatt = BleGattManager(this)
+        peerAdvertiser = BleAdvertiser(this)
         createChannel()
         ContextCompat.registerReceiver(
             this,
@@ -88,6 +96,7 @@ class CommunityRelayService : Service() {
                 } else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
                 startForeground(NOTIFICATION_ID, notification, serviceTypes)
             } else startForeground(NOTIFICATION_ID, notification)
+            startRelayTransport()
             startRelayScanning()
             startPendingUploadLoop()
         } catch (error: Exception) {
@@ -97,6 +106,20 @@ class CommunityRelayService : Service() {
         return START_STICKY
     }
 
+    private fun startRelayTransport() {
+        if (!hasRequiredPermissions()) return
+        gatt.onStatusChanged = { status ->
+            if (status == "GATT READY: DATA EXCHANGE AVAILABLE" || status == "GATT SERVER PEER SUBSCRIBED") {
+                scope.launch { sendRecentSightingsToPeer() }
+            }
+        }
+        gatt.onRelayFrameReceived = { frame -> scope.launch { receiveRelayFrame(frame) } }
+        if (!gatt.startServer()) Log.w(TAG, "Offline relay GATT server could not start")
+        if (!peerAdvertiser.isCurrentlyAdvertising() && !peerAdvertiser.startAdvertising()) {
+            Log.w(TAG, "Offline relay peer advertisement could not start")
+        }
+    }
+
     private fun startRelayScanning() {
         if (!hasRequiredPermissions()) {
             Log.w(TAG, "Relay permissions are no longer available")
@@ -104,12 +127,90 @@ class CommunityRelayService : Service() {
             return
         }
         scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
+        scanner.onRelayPeerFound = { address, _ -> connectRelayPeer(address) }
         if (!scanner.isCurrentlyScanning()) {
             scanner.startScanning(
                 onDeviceFound = { _, _ -> },
                 onError = { message -> Log.w(TAG, "Relay scan: $message") },
                 relayOnly = true
             )
+        }
+    }
+
+    private fun connectRelayPeer(address: String) {
+        if (address.isBlank()) return
+        val ownAddress = runCatching {
+            (getSystemService(BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter?.address
+        }.getOrNull()
+        if (ownAddress != null && ownAddress.equals(address, ignoreCase = true)) return
+        if (gatt.isDeviceConnected(address) || connectingPeer == address) return
+        // One client link at a time; the GATT server can still accept incoming peers.
+        if (gatt.isConnected()) return
+        connectingPeer = address
+        if (!gatt.connectToDevice(address)) connectingPeer = null
+    }
+
+    private suspend fun sendRecentSightingsToPeer() {
+        if (!gatt.hasAnyConnection()) return
+        val now = System.currentTimeMillis()
+        if (now - lastPeerBatchAt < PEER_BATCH_COOLDOWN_MS) return
+        lastPeerBatchAt = now
+        val sightings = runCatching { relayQueue.getRecentForPeer() }.getOrElse {
+            Log.w(TAG, "Could not load offline relay queue for peer transfer")
+            return
+        }
+        // Keep a small batch per encounter so we do not flood the legacy ATT write queue.
+        for (sighting in sightings.take(3)) {
+            val packet = runCatching {
+                OfflineRelayPacketCodec.encode(
+                    OfflineRelayPacket(
+                        beaconToken = sighting.beaconToken,
+                        latitude = sighting.latitude,
+                        longitude = sighting.longitude,
+                        accuracyMeters = (sighting.accuracyMeters ?: 0f).coerceIn(0f, 10_000f),
+                        rssi = sighting.rssi.coerceIn(-127, 0),
+                        seenAt = sighting.seenAt,
+                        hopCount = 0
+                    )
+                )
+            }.getOrElse {
+                Log.w(TAG, "Skipping invalid queued relay packet")
+                continue
+            }
+            val transferId = transferIds.getAndIncrement() and 0xffff
+            val frames = OfflineRelayTransfer.fragment(packet, transferId)
+            for (frame in frames) {
+                if (!gatt.sendRelayFrame(frame)) {
+                    Log.w(TAG, "Offline relay frame could not be queued")
+                    return
+                }
+                delay(80)
+            }
+        }
+    }
+
+    private suspend fun receiveRelayFrame(frame: ByteArray) {
+        val bytes = OfflineRelayTransfer.accept(frame) ?: return
+        val packet = OfflineRelayPacketCodec.decode(bytes) ?: return
+        val duplicate = relayQueue.hasObservation(
+            packet.beaconToken, packet.seenAt, packet.latitude, packet.longitude
+        )
+        if (duplicate) return
+        val inserted = relayQueue.insert(
+            RelayPendingSighting(
+                beaconToken = packet.beaconToken,
+                latitude = packet.latitude,
+                longitude = packet.longitude,
+                accuracyMeters = packet.accuracyMeters,
+                rssi = packet.rssi,
+                seenAt = packet.seenAt
+            )
+        )
+        if (inserted != -1L) {
+            relayQueue.keepNewestHundred()
+            Log.i(TAG, "Offline relay sighting received and stored")
+            // Cloud upload remains best-effort; BLE storage/forwarding did not need internet.
+            uploadPendingSightings()
         }
     }
 
@@ -254,6 +355,10 @@ class CommunityRelayService : Service() {
 
     private fun stopRelay() {
         scanner.stopScanning()
+        peerAdvertiser.stopAdvertising()
+        gatt.onStatusChanged = null
+        gatt.onRelayFrameReceived = null
+        gatt.cleanup()
         scope.launch {
             runCatching { relayQueue.deleteAll() }
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -267,7 +372,12 @@ class CommunityRelayService : Service() {
             bluetoothReceiverRegistered = false
         }
         scanner.onRelayBeaconFound = null
+        scanner.onRelayPeerFound = null
         scanner.onStatusChanged = null
+        runCatching { peerAdvertiser.stopAdvertising() }
+        runCatching { gatt.cleanup() }
+        gatt.onStatusChanged = null
+        gatt.onRelayFrameReceived = null
         runCatching { scanner.stopScanning() }
         scope.cancel()
         super.onDestroy()
@@ -284,6 +394,7 @@ class CommunityRelayService : Service() {
         private const val BASE_RETRY_MS = 30_000L
         private const val MAX_RETRY_MS = 15 * 60_000L
         private const val MAX_QUEUE_AGE_MS = 23 * 60 * 60_000L
+        private const val PEER_BATCH_COOLDOWN_MS = 15_000L
         private const val TAG = "PhoneFinderRelay"
     }
 }
