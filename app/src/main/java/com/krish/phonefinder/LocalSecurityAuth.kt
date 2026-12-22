@@ -35,12 +35,19 @@ internal class LocalSecurityAuth(context: Context) {
             .putString("pin_ciphertext", android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP))
             .putString("pin_iv", android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP))
             .putBoolean("pin_enabled", true)
+            .remove(KEY_FAILED_ATTEMPTS)
+            .remove(KEY_LOCKOUT_UNTIL)
             .apply()
     }
 
+    /**
+     * Applies a persistent, bounded lockout after repeated incorrect PIN attempts.
+     * A successful verification clears the failure state; lockout expires automatically.
+     */
     fun verifyPin(pin: String): Boolean {
-        if (!hasPin || pin.length != 6) return false
-        return try {
+        if (!hasPin || pin.length != 6 || pinLockoutRemainingMs() > 0L) return false
+
+        val valid = try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             val iv = android.util.Base64.decode(prefs.getString("pin_iv", ""), android.util.Base64.NO_WRAP)
             val encrypted = android.util.Base64.decode(prefs.getString("pin_ciphertext", ""), android.util.Base64.NO_WRAP)
@@ -50,10 +57,44 @@ internal class LocalSecurityAuth(context: Context) {
         } catch (_: Exception) {
             false
         }
+
+        if (valid) {
+            prefs.edit()
+                .remove(KEY_FAILED_ATTEMPTS)
+                .remove(KEY_LOCKOUT_UNTIL)
+                .apply()
+        } else {
+            val attempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0) + 1
+            val editor = prefs.edit()
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+                editor.putInt(KEY_FAILED_ATTEMPTS, 0)
+                    .putLong(KEY_LOCKOUT_UNTIL, System.currentTimeMillis() + PIN_LOCKOUT_DURATION_MS)
+            } else {
+                editor.putInt(KEY_FAILED_ATTEMPTS, attempts)
+            }
+            editor.apply()
+        }
+        return valid
+    }
+
+    fun pinLockoutRemainingMs(): Long {
+        val lockoutUntil = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L)
+        if (lockoutUntil == 0L) return 0L
+        val remaining = lockoutUntil - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            prefs.edit().remove(KEY_LOCKOUT_UNTIL).putInt(KEY_FAILED_ATTEMPTS, 0).apply()
+            return 0L
+        }
+        return remaining.coerceAtMost(PIN_LOCKOUT_DURATION_MS)
     }
 
     fun setPinEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("pin_enabled", enabled).apply()
+        require(!enabled || hasPin) { "Create a PIN before enabling PIN protection." }
+        val editor = prefs.edit().putBoolean("pin_enabled", enabled)
+        if (!enabled) {
+            editor.remove(KEY_FAILED_ATTEMPTS).remove(KEY_LOCKOUT_UNTIL)
+        }
+        editor.apply()
     }
 
     fun setFingerprintEnabled(enabled: Boolean) {
@@ -76,5 +117,12 @@ internal class LocalSecurityAuth(context: Context) {
                 .build()
         )
         return generator.generateKey()
+    }
+
+    private companion object {
+        const val KEY_FAILED_ATTEMPTS = "pin_failed_attempts"
+        const val KEY_LOCKOUT_UNTIL = "pin_lockout_until"
+        const val MAX_FAILED_ATTEMPTS = 5
+        const val PIN_LOCKOUT_DURATION_MS = 30_000L
     }
 }
