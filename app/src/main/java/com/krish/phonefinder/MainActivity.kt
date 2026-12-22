@@ -58,6 +58,7 @@ import com.krish.phonefinder.auth.AuthRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -591,8 +592,17 @@ fun PhoneFinderApp() {
         coroutineScope.launch {
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
                 .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN).apply()
-            if (signedInUser != null && registeredDeviceId == null) {
+            if (signedInUser == null) {
+                authMessage = "Sign in to enable remote Recovery Ready."
+                selectedTab = "Account"
+                return@launch
+            }
+            if (registeredDeviceId == null) {
                 runCatching { registerAndSyncCloudData() }
+                if (registeredDeviceId == null) {
+                    locationText = "Could not register this phone with your account. Check internet and sign in again."
+                    return@launch
+                }
             }
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
                 .edit().putString(LocationForegroundService.KEY_REGISTERED_DEVICE_ID, registeredDeviceId).apply()
@@ -616,7 +626,7 @@ fun PhoneFinderApp() {
             try {
                 ContextCompat.startForegroundService(context, serviceIntent)
                 isTracking = true
-                locationText = if (beaconToken != null) "Lost Mode and BLE beacon active" else "Live tracking active"
+                locationText = if (beaconToken != null) "Recovery Ready armed · BLE beacon prepared" else "Recovery Ready armed"
                 locationText = "Recovery Ready is armed; waiting for remote Lost Mode activation."
             } catch (e: Exception) {
                 isTracking = false
