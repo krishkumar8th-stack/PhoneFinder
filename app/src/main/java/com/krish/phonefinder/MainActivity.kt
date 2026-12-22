@@ -19,6 +19,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.ContextCompat
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,6 +77,108 @@ class MainActivity : FragmentActivity() {
         setContent {
             PhoneFinderEntry {
                 PhoneFinderApp()
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SecurityUnlockScreen(
+    title: String,
+    security: LocalSecurityAuth,
+    isDark: Boolean,
+    onSuccess: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val background = if (isDark) DarkBackground else LightBackground
+    val card = if (isDark) DarkCard else LightCard
+    val ink = if (isDark) Color.White else Color(0xFF172033)
+    val muted = if (isDark) Color(0xFFA5B1C2) else Color(0xFF64748B)
+
+    fun verifyFingerprint() {
+        if (!security.fingerprintEnabled) {
+            error = "Fingerprint protection is not enabled."
+            return
+        }
+        if (activity == null) {
+            error = "Fingerprint verification is unavailable here."
+            return
+        }
+        val state = BiometricManager.from(context)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        if (state != BiometricManager.BIOMETRIC_SUCCESS) {
+            error = "Fingerprint is currently unavailable. Use your PIN if enabled."
+            return
+        }
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(context),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    error = errString.toString()
+                }
+                override fun onAuthenticationFailed() {
+                    error = "Fingerprint not recognized. Try again or use your PIN."
+                }
+            }
+        )
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Verify fingerprint")
+                .setSubtitle("Use a fingerprint enrolled on this phone")
+                .setNegativeButtonText("Cancel")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .build()
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(background).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(shape = RoundedCornerShape(24.dp), color = card, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("🔒", fontSize = 34.sp)
+                Text(title, color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Verify with any enabled method to continue.", color = muted, fontSize = 12.sp)
+                if (security.pinEnabled) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
+                        label = { Text("6-digit PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = {
+                            if (security.verifyPin(pin)) onSuccess()
+                            else error = "Incorrect PIN. Please try again."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Unlock with PIN") }
+                }
+                if (security.fingerprintEnabled) {
+                    OutlinedButton(onClick = { verifyFingerprint() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Use this phone's fingerprint")
+                    }
+                }
+                if (error != null) Text(error!!, color = Color(0xFFE05252), fontSize = 12.sp)
+                if (title != "Unlock Phone Finder") {
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                }
             }
         }
     }
