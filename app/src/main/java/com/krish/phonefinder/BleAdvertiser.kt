@@ -20,36 +20,20 @@ class BleAdvertiser(context: Context) {
     private val serviceUuid = UUID.fromString("7a1f0001-8b2c-4d3e-9f10-123456789abc")
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeAdvertiser: BluetoothLeAdvertiser? = null
+    private var activeCallback: AdvertiseCallback? = null
+    private var callbackGeneration = 0L
+
+    @Volatile
     private var isStarting = false
+
+    @Volatile
     private var isAdvertising = false
+
     var onStatusChanged: ((String) -> Unit)? = null
 
     private fun updateStatus(message: String) {
         Log.d("PhoneFinderBLE", message)
         mainHandler.post { onStatusChanged?.invoke(message) }
-    }
-
-    private val callback = object : AdvertiseCallback() {
-        override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
-            isStarting = false
-            isAdvertising = true
-            updateStatus("BLE ADVERTISING STARTED SUCCESSFULLY")
-        }
-
-        override fun onStartFailure(errorCode: Int) {
-            isStarting = false
-            isAdvertising = false
-            activeAdvertiser = null
-            val message = when (errorCode) {
-                ADVERTISE_FAILED_ALREADY_STARTED -> "Advertising already started"
-                ADVERTISE_FAILED_DATA_TOO_LARGE -> "Advertising data too large"
-                ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "BLE advertising unsupported"
-                ADVERTISE_FAILED_INTERNAL_ERROR -> "Internal Bluetooth error"
-                ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "Too many advertisers"
-                else -> "Unknown advertising error"
-            }
-            updateStatus("ADVERTISING FAILED: $message (Code: $errorCode)")
-        }
     }
 
     @SuppressLint("MissingPermission")
@@ -95,22 +79,55 @@ class BleAdvertiser(context: Context) {
                 // Replace with an assigned Bluetooth SIG company ID before public release.
                 dataBuilder.addManufacturerData(0xFFFF, tokenBytes)
             }
+
+            val generation = ++callbackGeneration
+            val callback = object : AdvertiseCallback() {
+                override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
+                    if (generation != callbackGeneration) return
+                    isStarting = false
+                    isAdvertising = true
+                    updateStatus("BLE ADVERTISING STARTED SUCCESSFULLY")
+                }
+
+                override fun onStartFailure(errorCode: Int) {
+                    if (generation != callbackGeneration) return
+                    isStarting = false
+                    isAdvertising = false
+                    activeAdvertiser = null
+                    activeCallback = null
+                    val message = when (errorCode) {
+                        ADVERTISE_FAILED_ALREADY_STARTED -> "Advertising already started"
+                        ADVERTISE_FAILED_DATA_TOO_LARGE -> "Advertising data too large"
+                        ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "BLE advertising unsupported"
+                        ADVERTISE_FAILED_INTERNAL_ERROR -> "Internal Bluetooth error"
+                        ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "Too many advertisers"
+                        else -> "Unknown advertising error"
+                    }
+                    updateStatus("ADVERTISING FAILED: $message (Code: $errorCode)")
+                }
+            }
+
             activeAdvertiser = advertiser
+            activeCallback = callback
             isStarting = true
             advertiser.startAdvertising(settings, dataBuilder.build(), callback)
             updateStatus("Advertising request submitted")
             return true
         } catch (e: SecurityException) {
+            callbackGeneration++
             isStarting = false
             isAdvertising = false
             activeAdvertiser = null
+            activeCallback = null
             updateStatus("Bluetooth permission missing")
             Log.e("PhoneFinderBLE", "Permission error", e)
             return false
         } catch (e: Exception) {
+            callbackGeneration++
             isStarting = false
             isAdvertising = false
             activeAdvertiser = null
+            activeCallback = null
             updateStatus("Advertising error: ${e.message}")
             Log.e("PhoneFinderBLE", "Advertising error", e)
             return false
@@ -119,8 +136,15 @@ class BleAdvertiser(context: Context) {
 
     @SuppressLint("MissingPermission")
     fun stopAdvertising() {
+        val advertiser = activeAdvertiser
+        val callback = activeCallback
+        callbackGeneration++
+        activeAdvertiser = null
+        activeCallback = null
         try {
-            activeAdvertiser?.stopAdvertising(callback)
+            if (advertiser != null && callback != null) {
+                advertiser.stopAdvertising(callback)
+            }
             updateStatus("BLE ADVERTISING STOPPED")
         } catch (e: SecurityException) {
             updateStatus("Bluetooth permission missing while stopping")
@@ -129,7 +153,6 @@ class BleAdvertiser(context: Context) {
             updateStatus("Advertising stop error: ${e.message}")
             Log.e("PhoneFinderBLE", "Stop advertising error", e)
         } finally {
-            activeAdvertiser = null
             isAdvertising = false
             isStarting = false
         }
