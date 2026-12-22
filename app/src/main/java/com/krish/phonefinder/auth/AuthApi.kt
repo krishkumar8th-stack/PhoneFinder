@@ -11,6 +11,9 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** HTTP failure with a status code retained for session handling. */
+class ApiException(val statusCode: Int, message: String) : IOException(message)
+
 /** Small REST client. Call from a coroutine; network work runs on IO. */
 class AuthApi(
     private val baseUrl: String = BuildConfig.PHONE_FINDER_API_BASE_URL,
@@ -140,7 +143,7 @@ class AuthApi(
             val body = result.body?.string().orEmpty()
             val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
             if (!result.isSuccessful) {
-                throw IOException(json.optString("message").ifBlank { "Request failed (${result.code})." })
+                throw ApiException(result.code, json.optString("message").ifBlank { "Request failed (${result.code})." })
             }
             return json
         }
