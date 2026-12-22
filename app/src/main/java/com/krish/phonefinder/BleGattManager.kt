@@ -144,8 +144,9 @@ class BleGattManager(context: Context) {
     private fun scheduleConnectionTimeout(gatt: BluetoothGatt) {
         cancelConnectionTimeout()
         val timeout = Runnable {
-            if (clientGatt === gatt && !isClientConnected) {
+            if (clientGatt === gatt && !notificationsEnabled) {
                 clientGatt = null
+                isClientConnected = false
                 remoteCharacteristic = null
                 notificationsEnabled = false
                 clearWriteQueue()
@@ -352,7 +353,8 @@ class BleGattManager(context: Context) {
 
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    cancelConnectionTimeout()
+                    // Keep the deadline active until service discovery and CCCD
+                    // notification setup both finish; link-up alone is not ready.
                     isClientConnected = true
                     notificationsEnabled = false
                     updateStatus("GATT CLIENT CONNECTED")
@@ -448,6 +450,7 @@ class BleGattManager(context: Context) {
                 failClientConnection(gatt, "CCCD WRITE FAILED: $status")
                 return
             }
+            cancelConnectionTimeout()
             notificationsEnabled = true
             updateStatus("GATT READY: DATA EXCHANGE AVAILABLE")
             sendNextPacket()
