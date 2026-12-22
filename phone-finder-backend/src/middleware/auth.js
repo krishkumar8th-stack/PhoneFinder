@@ -1,6 +1,11 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
+export function isSessionVersionCurrent(tokenVersion, userTokenVersion) {
+  const presentedVersion = tokenVersion ?? 0;
+  return Number.isInteger(presentedVersion) && presentedVersion === (userTokenVersion ?? 0);
+}
+
 export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
@@ -10,8 +15,7 @@ export async function requireAuth(req, res, next) {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(payload.sub).select("_id name email tokenVersion");
     if (!user) return res.status(401).json({ message: "Session is no longer valid." });
-    const tokenVersion = payload.tokenVersion ?? 0;
-    if (!Number.isInteger(tokenVersion) || tokenVersion !== (user.tokenVersion ?? 0)) {
+    if (!isSessionVersionCurrent(payload.tokenVersion, user.tokenVersion)) {
       return res.status(401).json({ message: "Session has been revoked. Please sign in again." });
     }
     req.user = user;
