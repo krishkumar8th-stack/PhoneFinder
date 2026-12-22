@@ -211,16 +211,66 @@ fun LostPhoneScreen(
 
     if (showConfirm) {
         AlertDialog(
-            onDismissRequest = { showConfirm = false },
-            title = { Text(if (isRemoteTarget) { if (isTracking) "Deactivate Lost Mode?" else "Activate Lost Mode remotely?" } else { if (isTracking) "Disable Recovery Ready?" else "Enable Recovery Ready?" }) },
-            text = { Text(if (isRemoteTarget) { if (isTracking) "The cloud Lost Mode flag will be cleared. The target service will stop GPS and BLE when it receives the update." else "This sends an authenticated command to the selected phone. Recovery Ready must already be enabled on that phone; Android does not permit an ordinary app to start a location foreground service remotely on demand." } else { if (isTracking) "The persistent Recovery Ready service will stop. Remote recovery commands will no longer reach this phone." else "Phone Finder will request location, Bluetooth and notification permissions if needed, then keep a visible foreground service ready for remote Lost Mode commands. GPS collection starts only after Lost Mode is activated." } }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (isTracking) onStopTracking() else onStartTracking()
-                    showConfirm = false
-                }) { Text(if (isRemoteTarget) { if (isTracking) "Deactivate" else "Activate remotely" } else { if (isTracking) "Disable" else "Enable Recovery Ready" }) }
+            onDismissRequest = {
+                showConfirm = false
             },
-            dismissButton = { TextButton(onClick = { showConfirm = false }) { Text("Cancel") } }
+            title = {
+                Text(
+                    if (isRemoteTarget) {
+                        if (isTracking) "Deactivate Lost Mode?"
+                        else "Activate Lost Mode remotely?"
+                    } else {
+                        if (isTracking) "Disable Recovery Ready?"
+                        else "Enable Recovery Ready?"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    if (isRemoteTarget) {
+                        if (isTracking) {
+                            "The cloud Lost Mode flag will be cleared. The target service will stop GPS and BLE when it receives the update."
+                        } else {
+                            "This sends an authenticated command to the selected phone. Recovery Ready must already be enabled on that phone."
+                        }
+                    } else {
+                        if (isTracking) {
+                            "The persistent Recovery Ready service will stop. Remote recovery commands will no longer reach this phone."
+                        } else {
+                            "Phone Finder will request the required permissions and keep a visible foreground service ready for remote Lost Mode commands."
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (isTracking) {
+                            onStopTracking()
+                        } else {
+                            onStartTracking()
+                        }
+                        showConfirm = false
+                    }
+                ) {
+                    Text(
+                        if (isRemoteTarget) {
+                            if (isTracking) "Deactivate" else "Activate remotely"
+                        } else {
+                            if (isTracking) "Disable" else "Enable Recovery Ready"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showConfirm = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }
