@@ -115,8 +115,14 @@ class CommunityRelayService : Service() {
 
     private fun startRelayTransport() {
         if (!hasRequiredPermissions()) return
+        scope.launch {
+            runCatching { auth.getRelayBeacons() }.onSuccess { response ->
+                getSharedPreferences("phone_finder_relay_tokens", MODE_PRIVATE)
+                    .edit().putString("active_beacons", response.optJSONArray("beacons")?.toString() ?: "[]").apply()
+            }
+        }
         gatt.onStatusChanged = { status ->
-            if (status.contains("CONNECTION FAILED") || status.contains("DISCONNECTED") || status.contains("TIMED OUT")) {
+            if (status.contains("FAILED") || status.contains("ERROR") || status.contains("DISCONNECTED") || status.contains("TIMED OUT")) {
                 connectingPeer = null
             }
             if (status == "GATT READY: DATA EXCHANGE AVAILABLE" || status == "GATT SERVER PEER SUBSCRIBED") {
