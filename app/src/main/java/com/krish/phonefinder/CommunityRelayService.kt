@@ -91,6 +91,10 @@ class CommunityRelayService : Service() {
             stopRelay()
             return START_NOT_STICKY
         }
+        if (!getSharedPreferences("phone_finder_relay_tokens", MODE_PRIVATE).getBoolean("relay_opt_in_local", false)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!hasRequiredPermissions()) {
             stopSelf()
             return START_NOT_STICKY
