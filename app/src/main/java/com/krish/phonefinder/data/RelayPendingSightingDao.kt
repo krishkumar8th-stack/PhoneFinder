@@ -18,6 +18,9 @@ interface RelayPendingSightingDao {
     @Query("DELETE FROM relay_pending_sightings WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("DELETE FROM relay_pending_sightings")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM relay_pending_sightings WHERE queuedAt < :cutoff")
     suspend fun deleteExpired(cutoff: Long)
 
