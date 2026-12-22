@@ -73,7 +73,7 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
     suspend fun getLostMode(deviceId: String): JSONObject = api.getLostMode(requireToken(), deviceId)
 
     suspend fun changePassword(currentPassword: String, newPassword: String): JSONObject =
-        api.changePassword(requireToken(), currentPassword, newPassword)
+        api.changePassword(requireToken(), currentPassword, newPassword).also(::persistSession)
 
     suspend fun deleteAccount(password: String): JSONObject =
         api.deleteAccount(requireToken(), password)
