@@ -378,9 +378,15 @@ fun PhoneFinderApp() {
             if (history != null) {
                 cloudLocations = (0 until history.length()).mapNotNull { index ->
                     val item = history.optJSONObject(index) ?: return@mapNotNull null
-                    val timestamp = runCatching { java.time.Instant.parse(item.optString("recordedAt")).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
-                    val stableId = item.optString("_id").hashCode().toLong()
-                    LocationEntity(id = -(kotlin.math.abs(stableId).coerceAtMost((Int.MAX_VALUE - 1).toLong()).toInt() + 1), latitude = item.optDouble("latitude"), longitude = item.optDouble("longitude"), timestamp = timestamp)
+                    val lat = item.optDouble("latitude", Double.NaN)
+                    val lon = item.optDouble("longitude", Double.NaN)
+                    if (!lat.isFinite() || !lon.isFinite() ||
+                        lat !in -90.0..90.0 || lon !in -180.0..180.0
+                    ) return@mapNotNull null
+                    val timestamp = runCatching {
+                        java.time.Instant.parse(item.optString("recordedAt")).toEpochMilli()
+                    }.getOrNull() ?: return@mapNotNull null
+                    LocationEntity(id = -(index + 1), latitude = lat, longitude = lon, timestamp = timestamp)
                 }
             }
         } catch (error: Exception) {
@@ -494,6 +500,11 @@ fun PhoneFinderApp() {
         mutableStateOf<Double?>(null)
     }
 
+    // Relay sightings are the helper phone's location, never the lost phone's GPS.
+    var relayLatitude by remember { mutableStateOf<Double?>(null) }
+    var relayLongitude by remember { mutableStateOf<Double?>(null) }
+    var relayLastSeen by remember { mutableStateOf("No Community Relay sighting yet") }
+
     var isTracking by remember {
         mutableStateOf(
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
@@ -566,21 +577,40 @@ fun PhoneFinderApp() {
         if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
             remoteLatitude = null
             remoteLongitude = null
+            relayLatitude = null
+            relayLongitude = null
+            relayLastSeen = "No Community Relay sighting yet"
             remoteLostModeActive = false
             remoteDeviceLostModeActive = false
             remoteDeviceOnline = false
             remoteDeviceStatus = "Waiting for selected device heartbeat"
-            remoteLastSeen = "No cloud heartbeat received yet"
+            remoteLastSeen = "No cloud GPS location received yet"
             while (true) {
                 runCatching { authRepository.getRelaySightings(deviceId) }
                     .onSuccess { response ->
                         val latest = response.optJSONArray("sightings")?.optJSONObject(0)
-                        if (latest != null) {
+                        if (latest == null) {
+                            relayLatitude = null
+                            relayLongitude = null
+                            relayLastSeen = "No Community Relay sighting yet"
+                        } else {
                             val lat = latest.optDouble("latitude", Double.NaN)
                             val lon = latest.optDouble("longitude", Double.NaN)
-                            if (lat.isFinite() && lon.isFinite()) {
-                                remoteLatitude = lat
-                                remoteLongitude = lon
+                            val timestamp = runCatching {
+                                java.time.Instant.parse(latest.optString("seenAt")).toEpochMilli()
+                            }.getOrNull()
+                            if (lat.isFinite() && lon.isFinite() &&
+                                lat in -90.0..90.0 && lon in -180.0..180.0 &&
+                                timestamp != null
+                            ) {
+                                relayLatitude = lat
+                                relayLongitude = lon
+                                relayLastSeen = java.text.DateFormat.getDateTimeInstance()
+                                    .format(java.util.Date(timestamp))
+                            } else {
+                                relayLatitude = null
+                                relayLongitude = null
+                                relayLastSeen = "Community Relay returned an invalid sighting"
                             }
                         }
                     }
@@ -602,14 +632,26 @@ fun PhoneFinderApp() {
                     if (latest != null) {
                         val lat = latest.optDouble("latitude", Double.NaN)
                         val lon = latest.optDouble("longitude", Double.NaN)
-                        if (lat.isFinite() && lon.isFinite()) {
+                        val timestamp = runCatching {
+                            java.time.Instant.parse(latest.optString("recordedAt")).toEpochMilli()
+                        }.getOrNull()
+                        if (lat.isFinite() && lon.isFinite() &&
+                            lat in -90.0..90.0 && lon in -180.0..180.0 &&
+                            timestamp != null
+                        ) {
                             remoteLatitude = lat
                             remoteLongitude = lon
-                            val timestamp = runCatching {
-                                java.time.Instant.parse(latest.optString("recordedAt")).toEpochMilli()
-                            }.getOrDefault(System.currentTimeMillis())
-                            remoteLastSeen = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
+                            remoteLastSeen = java.text.DateFormat.getDateTimeInstance()
+                                .format(java.util.Date(timestamp))
+                        } else {
+                            remoteLatitude = null
+                            remoteLongitude = null
+                            remoteLastSeen = "The selected phone has no valid GPS location timestamp"
                         }
+                    } else {
+                        remoteLatitude = null
+                        remoteLongitude = null
+                        remoteLastSeen = "No cloud GPS location received yet"
                     }
                     val mode = recovery.optJSONObject("lostMode")
                     remoteLostModeActive = mode?.optBoolean("isActive", false) ?: false
@@ -1448,6 +1490,9 @@ fun PhoneFinderApp() {
                             // A remote marker is valid only when another registered device is selected.
                             remoteLatitude = if (selectedCloudDeviceId != null && selectedCloudDeviceId != registeredDeviceId) remoteLatitude else null,
                             remoteLongitude = if (selectedCloudDeviceId != null && selectedCloudDeviceId != registeredDeviceId) remoteLongitude else null,
+                            relayLatitude = relayLatitude,
+                            relayLongitude = relayLongitude,
+                            relayLastSeen = relayLastSeen,
                             isTracking = isTracking,
                             isDark = isDark,
                             isPreview = false,
