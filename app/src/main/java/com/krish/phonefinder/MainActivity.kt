@@ -287,15 +287,6 @@ fun PhoneFinderApp() {
     }
 
     // Cloud GPS history is uploaded only while the user has explicitly enabled Lost Mode.
-    LaunchedEffect(savedLocations.firstOrNull()?.timestamp, isTracking, registeredDeviceId) {
-        val latest = savedLocations.firstOrNull()
-        val deviceId = registeredDeviceId
-        if (isTracking && latest != null && deviceId != null && signedInUser != null) {
-            runCatching { authRepository.uploadLocation(deviceId, latest.latitude, latest.longitude, "lost_mode") }
-                .onFailure { android.util.Log.w("PhoneFinder", "Cloud location upload failed", it) }
-        }
-    }
-
     // Fetch community sightings for the device selected by the owner.
     // The owner's currently signed-in phone may not be the lost device.
     LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, isTracking, signedInUser) {
