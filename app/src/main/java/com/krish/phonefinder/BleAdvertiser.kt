@@ -19,8 +19,13 @@ class BleAdvertiser(context: Context) {
     private val bluetoothManager = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private val serviceUuid = UUID.fromString("7a1f0001-8b2c-4d3e-9f10-123456789abc")
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile
     private var activeAdvertiser: BluetoothLeAdvertiser? = null
+
+    @Volatile
     private var activeCallback: AdvertiseCallback? = null
+
+    @Volatile
     private var callbackGeneration = 0L
 
     @Volatile
