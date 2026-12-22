@@ -43,10 +43,19 @@ class AuthApi(
             .put("deviceKey", deviceKey).put("deviceName", deviceName)
             .put("manufacturer", manufacturer).put("model", model))
 
-    suspend fun uploadLocation(token: String, deviceId: String, latitude: Double, longitude: Double, source: String): JSONObject =
-        authorized("api/locations", token, "POST", JSONObject()
-            .put("deviceId", deviceId).put("latitude", latitude)
-            .put("longitude", longitude).put("source", source))
+    suspend fun uploadLocation(
+        token: String,
+        deviceId: String,
+        latitude: Double,
+        longitude: Double,
+        source: String,
+        recordedAt: Long = System.currentTimeMillis()
+    ): JSONObject = authorized("api/locations", token, "POST", JSONObject()
+        .put("deviceId", deviceId)
+        .put("latitude", latitude)
+        .put("longitude", longitude)
+        .put("source", source)
+        .put("recordedAt", java.time.Instant.ofEpochMilli(recordedAt).toString()))
 
     suspend fun clearLocations(token: String): JSONObject = authorized("api/locations", token, "DELETE", JSONObject())
 
