@@ -333,8 +333,8 @@ fun PhoneFinderApp() {
         if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
             while (true) {
                 runCatching {
-                    val locationsResponse = authRepository.getLocations(deviceId)
-                    val locations = locationsResponse.optJSONArray("locations")
+                    val recovery = authRepository.getDeviceRecovery(deviceId)
+                    val locations = recovery.optJSONArray("locations")
                     val latest = locations?.optJSONObject(0)
                     if (latest != null) {
                         val lat = latest.optDouble("latitude", Double.NaN)
@@ -348,12 +348,9 @@ fun PhoneFinderApp() {
                             remoteLastSeen = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
                         }
                     }
-                    val mode = authRepository.getLostMode(deviceId)
-                    remoteLostModeActive = mode.optBoolean("isActive", false)
-                    val deviceList = authRepository.getDevices().optJSONArray("devices")
-                    val selected = (0 until (deviceList?.length() ?: 0))
-                        .mapNotNull { deviceList?.optJSONObject(it) }
-                        .firstOrNull { it.optString("_id") == deviceId }
+                    val mode = recovery.optJSONObject("lostMode")
+                    remoteLostModeActive = mode?.optBoolean("isActive", false) ?: false
+                    val selected = recovery.optJSONObject("device")
                     if (selected != null) {
                         val bluetooth = selected.opt("bluetoothEnabled")
                         val location = selected.opt("locationEnabled")
@@ -371,7 +368,7 @@ fun PhoneFinderApp() {
                 }.onFailure {
                     android.util.Log.w("PhoneFinder", "Remote recovery refresh failed: ${it.message}")
                 }
-                delay(15_000L)
+                delay(30_000L)
             }
         }
     }
