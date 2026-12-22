@@ -127,6 +127,7 @@ fun PhoneFinderApp() {
     var showCloudDeviceMenu by remember { mutableStateOf(false) }
     var remoteLostModeActive by remember { mutableStateOf(false) }
     var remoteDeviceLostModeActive by remember { mutableStateOf(false) }
+    var remoteDeviceOnline by remember { mutableStateOf(false) }
     var remoteDeviceStatus by remember { mutableStateOf("Waiting for device status") }
     var remoteLastSeen by remember { mutableStateOf("No cloud heartbeat received yet") }
 
@@ -299,6 +300,13 @@ fun PhoneFinderApp() {
     LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, isTracking, signedInUser) {
         val deviceId = selectedCloudDeviceId ?: registeredDeviceId
         if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
+            remoteLatitude = null
+            remoteLongitude = null
+            remoteLostModeActive = false
+            remoteDeviceLostModeActive = false
+            remoteDeviceOnline = false
+            remoteDeviceStatus = "Waiting for selected device heartbeat"
+            remoteLastSeen = "No cloud heartbeat received yet"
             while (true) {
                 runCatching { authRepository.getRelaySightings(deviceId) }
                     .onSuccess { response ->
@@ -352,11 +360,12 @@ fun PhoneFinderApp() {
                         val battery = selected.opt("batteryLevel")
                         remoteDeviceLostModeActive = selected.optBoolean("lostModeActive", false)
                         val recoveryReady = selected.optBoolean("recoveryReady", false)
-                        remoteDeviceStatus = "Recovery Ready: ${if (recoveryReady) "Armed" else "Off"} · Device Lost Mode: ${if (remoteDeviceLostModeActive) "Active" else "Inactive"} · Bluetooth: ${if (selected.isNull("bluetoothEnabled")) "Unknown" else if (bluetooth == true) "ON" else "OFF"} · Location: ${if (selected.isNull("locationEnabled")) "Unknown" else if (location == true) "ON" else "OFF"} · Internet: ${if (selected.isNull("internetConnected")) "Unknown" else if (internet == true) "Connected" else "Disconnected"} · Battery: ${if (selected.isNull("batteryLevel")) "Unknown" else "$battery%"}"
                         val seen = selected.optString("statusUpdatedAt")
-                        if (seen.isNotBlank() && seen != "null" && remoteLastSeen.startsWith("No cloud")) {
-                            remoteLastSeen = "Last heartbeat: $seen"
-                        }
+                        val statusTime = runCatching { java.time.Instant.parse(seen).toEpochMilli() }.getOrDefault(0L)
+                        remoteDeviceOnline = statusTime > 0L && System.currentTimeMillis() - statusTime <= 120_000L
+                        val statusSummary = "Recovery Ready: ${if (recoveryReady) "Armed" else "Off"} · Device Lost Mode: ${if (remoteDeviceLostModeActive) "Active" else "Inactive"} · Bluetooth: ${if (selected.isNull("bluetoothEnabled")) "Unknown" else if (bluetooth == true) "ON" else "OFF"} · Location: ${if (selected.isNull("locationEnabled")) "Unknown" else if (location == true) "ON" else "OFF"} · Internet: ${if (selected.isNull("internetConnected")) "Unknown" else if (internet == true) "Connected" else "Disconnected"} · Battery: ${if (selected.isNull("batteryLevel")) "Unknown" else "$battery%"}"
+                        remoteDeviceStatus = if (remoteDeviceOnline) "Online · $statusSummary" else "Offline / stale · $statusSummary"
+                        remoteLastSeen = if (statusTime > 0L) "Last heartbeat: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(statusTime))}" else "No cloud heartbeat received yet"
                     }
                 }.onFailure {
                     android.util.Log.w("PhoneFinder", "Remote recovery refresh failed: ${it.message}")
@@ -1199,7 +1208,7 @@ fun PhoneFinderApp() {
                     selectedCloudDeviceId = selectedCloudDeviceId ?: registeredDeviceId,
                     onSelectCloudDevice = { selectedCloudDeviceId = it },
                     isRemoteTarget = (selectedCloudDeviceId ?: registeredDeviceId) != registeredDeviceId,
-                    isLostModeActive = remoteDeviceLostModeActive,
+                    isLostModeActive = remoteDeviceLostModeActive && remoteDeviceOnline,
                     onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
