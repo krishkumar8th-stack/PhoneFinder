@@ -16,7 +16,10 @@ const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const passwordOkay = value => typeof value === "string" && value.length >= 8 && value.length <= 72;
 
 function issueToken(user) {
-  return jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET, {
+  return jwt.sign({
+    sub: user._id.toString(),
+    tokenVersion: user.tokenVersion ?? 0
+  }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || "7d"
   });
 }
@@ -76,8 +79,12 @@ router.put("/password", requireAuth, async (req, res, next) => {
       return res.status(401).json({ message: "Current password is incorrect." });
     }
     user.passwordHash = await bcrypt.hash(newPassword, 12);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
-    res.json({ message: "Password updated successfully. Sign in again on other devices if needed." });
+    res.json({
+      message: "Password updated successfully. Other sessions have been signed out.",
+      token: issueToken(user)
+    });
   } catch (error) { next(error); }
 });
 
