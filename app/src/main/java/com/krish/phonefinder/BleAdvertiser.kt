@@ -58,6 +58,13 @@ class BleAdvertiser(context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun startAdvertisingPayload(tokenBytes: ByteArray?): Boolean {
+        // 0xFFFF is reserved for internal/testing use. Never transmit the
+        // current relay token format from a release build until Phone Finder
+        // has an assigned Bluetooth SIG Company Identifier.
+        if (tokenBytes != null && !BuildConfig.DEBUG) {
+            updateStatus("Community Relay advertising is disabled in release builds until a Bluetooth SIG Company Identifier is assigned")
+            return false
+        }
         if (isAdvertising || isStarting) {
             updateStatus("Advertising already active or starting")
             return true
