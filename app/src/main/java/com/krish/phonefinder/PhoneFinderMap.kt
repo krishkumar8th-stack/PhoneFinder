@@ -395,6 +395,9 @@ fun PhoneFinderMap(
                     } else {
                         localMarker?.position = position
                     }
+                } else {
+                    localMarker?.let { currentMap.removeMarker(it) }
+                    localMarker = null
                 }
 
                 if (hasRemote) {
@@ -410,6 +413,10 @@ fun PhoneFinderMap(
                     } else {
                         remoteMarker?.position = position
                     }
+                } else {
+                    remoteMarker?.let { currentMap.removeMarker(it) }
+                    remoteMarker = null
+                    remoteCameraAdjusted = false
                 }
             }
 
