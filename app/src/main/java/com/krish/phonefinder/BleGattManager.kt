@@ -329,6 +329,10 @@ class BleGattManager(context: Context) {
             status: Int,
             newState: Int
         ) {
+            if (clientGatt != null && clientGatt !== gatt) {
+                runCatching { gatt.close() }
+                return
+            }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 cancelConnectionTimeout()
                 isClientConnected = false
@@ -381,6 +385,7 @@ class BleGattManager(context: Context) {
             gatt: BluetoothGatt,
             status: Int
         ) {
+            if (gatt !== clientGatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 failClientConnection(
                     gatt,
@@ -438,7 +443,7 @@ class BleGattManager(context: Context) {
             descriptor: BluetoothGattDescriptor,
             status: Int
         ) {
-            if (descriptor.uuid != CCCD_UUID) return
+            if (gatt !== clientGatt || descriptor.uuid != CCCD_UUID) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 failClientConnection(gatt, "CCCD WRITE FAILED: $status")
                 return
@@ -453,7 +458,7 @@ class BleGattManager(context: Context) {
             gatt: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic
         ) {
-            if (characteristic.uuid == CHARACTERISTIC_UUID) {
+            if (gatt === clientGatt && characteristic.uuid == CHARACTERISTIC_UUID) {
                 characteristic.value?.let(::receiveMessage)
             }
         }
@@ -463,7 +468,7 @@ class BleGattManager(context: Context) {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            if (characteristic.uuid == CHARACTERISTIC_UUID) receiveMessage(value)
+            if (gatt === clientGatt && characteristic.uuid == CHARACTERISTIC_UUID) receiveMessage(value)
         }
 
         override fun onCharacteristicWrite(
@@ -471,6 +476,7 @@ class BleGattManager(context: Context) {
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (gatt !== clientGatt || characteristic.uuid != CHARACTERISTIC_UUID) return
             synchronized(queueLock) {
                 writeInProgress = false
                 if (writeQueue.isNotEmpty()) {
@@ -732,7 +738,7 @@ class BleGattManager(context: Context) {
             gatt = clientGatt ?: return
             characteristic = remoteCharacteristic ?: return
 
-            if (!isClientConnected) return
+            if (!isClientConnected || !notificationsEnabled) return
 
             data = writeQueue.peekFirst()
             writeInProgress = true
