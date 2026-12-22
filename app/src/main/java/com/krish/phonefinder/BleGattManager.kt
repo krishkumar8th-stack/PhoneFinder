@@ -68,6 +68,8 @@ class BleGattManager(context: Context) {
     var onStatusChanged: ((String) -> Unit)? = null
     var onMessageReceived: ((String) -> Unit)? = null
     var onLocationReceived: ((Double, Double) -> Unit)? = null
+    /** Receives validated relay transport frames; packet validation happens in the relay layer. */
+    var onRelayFrameReceived: ((ByteArray) -> Unit)? = null
 
     // -------------------------------------------------
     // STATUS
@@ -87,6 +89,12 @@ class BleGattManager(context: Context) {
     // -------------------------------------------------
 
     private fun receiveMessage(value: ByteArray) {
+        // Offline relay transport frames use the PF magic prefix and stay binary.
+        if (value.size in 7..MAX_PACKET_SIZE && value[0] == 0x50.toByte() && value[1] == 0x46.toByte()) {
+            val frame = value.copyOf()
+            mainHandler.post { onRelayFrameReceived?.invoke(frame) }
+            return
+        }
         // Compact binary location frame: 'P' + signed latitude/longitude E5 integers.
         // This keeps a full-precision coordinate inside the default 20-byte BLE payload.
         if (value.size == 9 && value[0] == 'P'.code.toByte()) {
@@ -630,6 +638,48 @@ class BleGattManager(context: Context) {
             updateStatus("CONNECTION ERROR: ${e.message}")
             return false
         }
+    }
+
+    /**
+     * Sends one already-fragmented offline relay frame over active GATT links.
+     * Frames are limited to the legacy 20-byte ATT payload.
+     */
+    @SuppressLint("MissingPermission")
+    fun sendRelayFrame(frame: ByteArray): Boolean {
+        if (frame.size !in 7..MAX_PACKET_SIZE ||
+            frame[0] != 0x50.toByte() || frame[1] != 0x46.toByte()
+        ) {
+            updateStatus("INVALID RELAY FRAME")
+            return false
+        }
+
+        var sent = false
+        if (isClientConnected && remoteCharacteristic != null) {
+            sent = writeData(frame) || sent
+        }
+
+        val server = gattServer
+        val characteristic = server?.getService(SERVICE_UUID)?.getCharacteristic(CHARACTERISTIC_UUID)
+        if (server != null && characteristic != null) {
+            notificationSubscribers.toList().forEach { address ->
+                val peer = serverPeers[address] ?: return@forEach
+                try {
+                    val started = if (Build.VERSION.SDK_INT >= 33) {
+                        server.notifyCharacteristicChanged(peer, characteristic, false, frame) ==
+                            android.bluetooth.BluetoothStatusCodes.SUCCESS
+                    } else {
+                        @Suppress("DEPRECATION")
+                        characteristic.value = frame
+                        @Suppress("DEPRECATION")
+                        server.notifyCharacteristicChanged(peer, characteristic, false)
+                    }
+                    if (started) sent = true
+                } catch (error: Exception) {
+                    updateStatus("RELAY NOTIFICATION ERROR: ${error.message}")
+                }
+            }
+        }
+        return sent
     }
 
     // -------------------------------------------------
