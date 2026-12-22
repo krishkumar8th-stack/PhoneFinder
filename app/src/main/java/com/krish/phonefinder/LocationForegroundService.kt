@@ -272,7 +272,7 @@ class LocationForegroundService : Service() {
                 } catch (error: Exception) {
                     Log.w(TAG, "Remote recovery command/status sync unavailable: ${error.message}")
                 }
-                delay(12_000L)
+                delay(30_000L)
             }
             isCommandPolling = false
         }
