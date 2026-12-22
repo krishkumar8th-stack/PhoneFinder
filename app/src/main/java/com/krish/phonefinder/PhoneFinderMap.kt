@@ -372,7 +372,7 @@ fun PhoneFinderMap(
                         MarkerOptions()
                             .position(sharedPosition)
                             .title("Both phones are in this area")
-                            .snippet("Blue = My Phone  •  Green = Connected Phone")
+                            .snippet("Blue = My Phone  •  Green = Selected Phone")
                             .icon(combinedMarkerIcon)
                     )
                 } else {
@@ -403,8 +403,8 @@ fun PhoneFinderMap(
                         remoteMarker = currentMap.addMarker(
                             MarkerOptions()
                                 .position(position)
-                                .title("Connected Phone")
-                                .snippet("Location received through BLE")
+                                .title("Selected Phone")
+                                .snippet("Latest reported GPS location")
                                 .icon(remoteMarkerIcon)
                         )
                     } else {
