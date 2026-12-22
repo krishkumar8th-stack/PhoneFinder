@@ -19,6 +19,8 @@ class AuthApi(
     private val baseUrl: String = BuildConfig.PHONE_FINDER_API_BASE_URL,
     private val client: OkHttpClient = defaultClient()
 ) {
+    /** Called when any authenticated endpoint reports an expired/invalid session. */
+    var onUnauthorized: (() -> Unit)? = null
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun signup(name: String, email: String, password: String) =
@@ -143,6 +145,7 @@ class AuthApi(
             val body = result.body?.string().orEmpty()
             val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
             if (!result.isSuccessful) {
+                if (result.code == 401) runCatching { onUnauthorized?.invoke() }
                 throw ApiException(result.code, json.optString("message").ifBlank { "Request failed (${result.code})." })
             }
             return json
