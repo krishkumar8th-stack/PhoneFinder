@@ -259,7 +259,9 @@ class LocationForegroundService : Service() {
                             bluetoothEnabled = readBluetoothEnabled(),
                             locationEnabled = readLocationEnabled(),
                             internetConnected = readInternetConnected(),
-                            batteryLevel = readBatteryLevel()
+                            batteryLevel = readBatteryLevel(),
+                            recoveryReady = trackingPreferences().getBoolean(KEY_RECOVERY_ARMED, false),
+                            lostModeActive = isTracking
                         )
                         trackingPreferences().edit().putLong(KEY_LAST_STATUS_REPORT, now).apply()
                     }
