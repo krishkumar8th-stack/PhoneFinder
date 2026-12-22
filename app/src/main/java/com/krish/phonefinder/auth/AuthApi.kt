@@ -27,6 +27,9 @@ class AuthApi(
 
     suspend fun getDevices(token: String): JSONObject = authorized("api/devices", token, "GET")
 
+    suspend fun getDeviceRecovery(token: String, deviceId: String): JSONObject =
+        authorized("api/devices/$deviceId/recovery", token, "GET")
+
     suspend fun deleteDevice(token: String, deviceId: String): JSONObject =
         authorized("api/devices/$deviceId", token, "DELETE", JSONObject())
 
