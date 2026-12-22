@@ -85,6 +85,9 @@ class AuthApi(
     suspend fun getRelayOptIn(token: String): JSONObject =
         authorized("api/relay/opt-in", token, "GET")
 
+    suspend fun getRelayBeacons(token: String): JSONObject =
+        authorized("api/relay/beacons", token, "GET")
+
     suspend fun provisionRelayBeacon(token: String, deviceId: String): JSONObject =
         authorized("api/relay/beacons/$deviceId", token, "POST", JSONObject())
 
