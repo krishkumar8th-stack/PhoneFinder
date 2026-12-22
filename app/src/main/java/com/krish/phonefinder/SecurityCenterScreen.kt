@@ -85,15 +85,15 @@ fun SecurityCenterScreen(
     fun startFingerprintEnrollment() {
         val availability = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         if (activity == null) {
-            securityMessage = "Fingerprint setup is unavailable on this screen."
+            securityMessage = "Biometric setup is unavailable on this screen."
             return
         }
         if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
             securityMessage = when (availability) {
-                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "Add a fingerprint in this phone's Android settings first."
-                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> "This phone has no supported fingerprint sensor."
-                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "Fingerprint sensor is temporarily unavailable."
-                else -> "A supported fingerprint lock is not available on this phone."
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "Enroll a biometric in this phone's Android settings first."
+                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> "This phone has no supported biometric hardware."
+                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "Biometric hardware is temporarily unavailable."
+                else -> "A supported strong biometric is not available on this phone."
             }
             return
         }
@@ -102,15 +102,15 @@ fun SecurityCenterScreen(
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     localSecurity.setFingerprintEnabled(true)
                     fingerprintEnabled = true
-                    securityMessage = "This phone's enrolled fingerprint is enabled."
+                    securityMessage = "This phone's enrolled biometric is enabled."
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     securityMessage = errString.toString()
                 }
             })
         prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Enable Phone Finder fingerprint")
-            .setSubtitle("Verify a fingerprint enrolled on this phone")
+            .setTitle("Enable Phone Finder biometric")
+            .setSubtitle("Verify a biometric enrolled on this phone")
             .setNegativeButtonText("Cancel")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build())
