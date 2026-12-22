@@ -28,6 +28,7 @@ fun SettingsScreenV2(
     onOpenHistory: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenRelay: () -> Unit,
+    onOpenSecurityCenter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -71,7 +72,7 @@ fun SettingsScreenV2(
         SettingsGroup("Account", card, outline, ink, muted) {
             SettingsAction("Phone Finder account", "Sign in, create an account or manage your session", "◎", onOpenAccount, ink, muted)
         }
-        SettingsGroup("Connections", card, outline, ink, muted) {
+        SettingsGroup("Security", card, outline, ink, muted) {\n            SettingsAction("Anti-Theft Security Center", "Review device protection and system restriction availability", "盾", onOpenSecurityCenter, ink, muted)\n        }\n        SettingsGroup("Connections", card, outline, ink, muted) {
             SettingsAction("Bluetooth devices", "Discover and manage nearby Phone Finder devices", "ᛒ", onOpenDevices, ink, muted)
             HorizontalDivider(color = outline)
             SettingsAction("Location history", "Review saved GPS records on this phone", "◷", onOpenHistory, ink, muted)
