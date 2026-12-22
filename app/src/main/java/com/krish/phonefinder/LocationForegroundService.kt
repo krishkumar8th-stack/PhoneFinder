@@ -6,6 +6,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.location.LocationManager
+import android.os.BatteryManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -66,6 +72,20 @@ class LocationForegroundService : Service() {
                         )
 
                         // Never write precise user coordinates to Logcat.
+                        val deviceId = trackingPreferences().getString(KEY_REGISTERED_DEVICE_ID, null)
+                        val now = System.currentTimeMillis()
+                        val lastUpload = trackingPreferences().getLong(KEY_LAST_CLOUD_LOCATION_UPLOAD, 0L)
+                        if (deviceId != null && now - lastUpload >= CLOUD_LOCATION_UPLOAD_INTERVAL_MS) {
+                            runCatching {
+                                AuthRepository(applicationContext).uploadLocation(
+                                    deviceId, location.latitude, location.longitude, "lost_mode"
+                                )
+                            }.onSuccess {
+                                trackingPreferences().edit().putLong(KEY_LAST_CLOUD_LOCATION_UPLOAD, now).apply()
+                            }.onFailure { error ->
+                                Log.w(TAG, "Cloud location upload deferred: ${error.message}")
+                            }
+                        }
                         Log.d(TAG, "Location sample saved locally")
 
                     } catch (e: Exception) {
@@ -217,14 +237,62 @@ class LocationForegroundService : Service() {
         serviceScope.launch {
             while (trackingPreferences().getBoolean(KEY_TRACKING_ACTIVE, false)) {
                 try {
-                    val response = AuthRepository(applicationContext).pollRemoteAlarm(deviceId)
+                    val repository = AuthRepository(applicationContext)
+                    val response = repository.pollRemoteAlarm(deviceId)
                     if (response.optJSONObject("command") != null) playRemoteAlarm()
+                    val now = System.currentTimeMillis()
+                    val lastStatus = trackingPreferences().getLong(KEY_LAST_STATUS_REPORT, 0L)
+                    if (now - lastStatus >= DEVICE_STATUS_INTERVAL_MS) {
+                        repository.reportDeviceStatus(
+                            deviceId = deviceId,
+                            bluetoothEnabled = readBluetoothEnabled(),
+                            locationEnabled = readLocationEnabled(),
+                            internetConnected = readInternetConnected(),
+                            batteryLevel = readBatteryLevel()
+                        )
+                        trackingPreferences().edit().putLong(KEY_LAST_STATUS_REPORT, now).apply()
+                    }
                 } catch (error: Exception) {
-                    Log.w(TAG, "Remote alarm check unavailable: ${error.message}")
+                    Log.w(TAG, "Remote command/status sync unavailable: ${error.message}")
                 }
                 delay(12_000L)
             }
         }
+    }
+
+    private fun readBluetoothEnabled(): Boolean? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) return null
+            BluetoothAdapter.getDefaultAdapter()?.isEnabled
+        }.getOrNull()
+    }
+
+    private fun readLocationEnabled(): Boolean? {
+        return runCatching {
+            val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) manager.isLocationEnabled
+            else manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrNull()
+    }
+
+    private fun readInternetConnected(): Boolean? {
+        return runCatching {
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork ?: return false
+            val capabilities = manager.getNetworkCapabilities(network) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrNull()
+    }
+
+    private fun readBatteryLevel(): Int? {
+        return runCatching {
+            val manager = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+        }.getOrNull()
     }
 
     private fun playRemoteAlarm() {
@@ -356,6 +424,10 @@ class LocationForegroundService : Service() {
             "phone_finder_tracking"
 
         private const val NOTIFICATION_ID = 1001
+        private const val KEY_LAST_CLOUD_LOCATION_UPLOAD = "last_cloud_location_upload"
+        private const val KEY_LAST_STATUS_REPORT = "last_device_status_report"
+        private const val CLOUD_LOCATION_UPLOAD_INTERVAL_MS = 30_000L
+        private const val DEVICE_STATUS_INTERVAL_MS = 60_000L
 
         private const val TAG = "PhoneFinder"
     }
