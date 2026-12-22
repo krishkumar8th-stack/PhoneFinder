@@ -32,12 +32,14 @@ class BleGattManager(context: Context) {
         private const val TAG = "PhoneFinderGATT"
         private const val MAX_PACKET_SIZE = 20
         private const val MAX_QUEUE_SIZE = 30
+        private const val CONNECTION_TIMEOUT_MS = 15_000L
         private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 
     private var gattServer: BluetoothGattServer? = null
     private var clientGatt: BluetoothGatt? = null
     private var remoteCharacteristic: BluetoothGattCharacteristic? = null
+    private var connectionTimeout: Runnable? = null
 
     @Volatile
     private var isClientConnected = false
@@ -134,8 +136,31 @@ class BleGattManager(context: Context) {
         }
     }
 
+    private fun cancelConnectionTimeout() {
+        connectionTimeout?.let(mainHandler::removeCallbacks)
+        connectionTimeout = null
+    }
+
+    private fun scheduleConnectionTimeout(gatt: BluetoothGatt) {
+        cancelConnectionTimeout()
+        val timeout = Runnable {
+            if (clientGatt === gatt && !isClientConnected) {
+                clientGatt = null
+                remoteCharacteristic = null
+                notificationsEnabled = false
+                clearWriteQueue()
+                runCatching { gatt.disconnect() }
+                runCatching { gatt.close() }
+                updateStatus("GATT CONNECTION TIMED OUT")
+            }
+        }
+        connectionTimeout = timeout
+        mainHandler.postDelayed(timeout, CONNECTION_TIMEOUT_MS)
+    }
+
     @SuppressLint("MissingPermission")
     private fun failClientConnection(gatt: BluetoothGatt, message: String) {
+        cancelConnectionTimeout()
         isClientConnected = false
         notificationsEnabled = false
         remoteCharacteristic = null
@@ -305,6 +330,7 @@ class BleGattManager(context: Context) {
             newState: Int
         ) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                cancelConnectionTimeout()
                 isClientConnected = false
                 notificationsEnabled = false
                 remoteCharacteristic = null
@@ -322,6 +348,7 @@ class BleGattManager(context: Context) {
 
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    cancelConnectionTimeout()
                     isClientConnected = true
                     notificationsEnabled = false
                     updateStatus("GATT CLIENT CONNECTED")
@@ -333,6 +360,7 @@ class BleGattManager(context: Context) {
                 }
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    cancelConnectionTimeout()
                     isClientConnected = false
                     notificationsEnabled = false
                     remoteCharacteristic = null
@@ -540,6 +568,7 @@ class BleGattManager(context: Context) {
                 return false
             }
 
+            cancelConnectionTimeout()
             if (clientGatt != null) {
                 clientGatt?.disconnect()
                 clientGatt?.close()
@@ -577,6 +606,7 @@ class BleGattManager(context: Context) {
             }
 
             clientGatt = gatt
+            scheduleConnectionTimeout(gatt)
             return true
 
         } catch (e: Exception) {
@@ -820,6 +850,7 @@ class BleGattManager(context: Context) {
     @SuppressLint("MissingPermission")
     fun disconnect() {
         try {
+            cancelConnectionTimeout()
             val gatt = clientGatt
 
             clientGatt = null
