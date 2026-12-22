@@ -36,8 +36,10 @@ import com.google.android.gms.location.*
 
 private data class NearbyBleDevice(
     val id: String,
+    val name: String,
     val rssi: Int,
-    val address: String
+    val address: String,
+    val isPhoneFinder: Boolean
 )
 
 /*
@@ -630,6 +632,19 @@ fun BleControls(
             }
         }
 
+        scanner.onNearbyDeviceFound = { name, address, rssi, isPhoneFinder ->
+            mainHandler.post {
+                val index = nearbyDevices.indexOfFirst { it.address == address }
+                val stableId = if (isPhoneFinder) {
+                    nearbyDevices.getOrNull(index)?.id ?: "Phone Finder"
+                } else {
+                    name
+                }
+                val device = NearbyBleDevice(stableId, name, rssi, address, isPhoneFinder)
+                if (index >= 0) nearbyDevices[index] = device else nearbyDevices.add(device)
+            }
+        }
+
         scanner.onDeviceAddressFound = { deviceId, address ->
             mainHandler.post {
                 val index = nearbyDevices.indexOfFirst {
@@ -641,7 +656,7 @@ fun BleControls(
                         nearbyDevices[index].copy(address = address)
                 } else {
                     nearbyDevices.add(
-                        NearbyBleDevice(deviceId, -100, address)
+                        NearbyBleDevice(deviceId, deviceId, -100, address, true)
                     )
                 }
             }
@@ -697,6 +712,7 @@ fun BleControls(
             advertiser.onStatusChanged = null
             scanner.onStatusChanged = null
             scanner.onDeviceAddressFound = null
+            scanner.onNearbyDeviceFound = null
 
             gattManager.onStatusChanged = null
             gattManager.onMessageReceived = null
@@ -1007,13 +1023,13 @@ fun BleControls(
                             Spacer(Modifier.width(11.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    device.id,
+                                    device.name.ifBlank { device.id },
                                     color = textColor,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    "Signal ${device.rssi} dBm",
+                                    "${if (device.isPhoneFinder) "Phone Finder · " else ""}Signal ${device.rssi} dBm · ${device.address}",
                                     color = secondaryColor,
                                     fontSize = 11.sp
                                 )
@@ -1023,7 +1039,7 @@ fun BleControls(
                                 if (deviceConnected) green else blue
                             )
                         }
-                        Button(
+                        if (device.isPhoneFinder) Button(
                             onClick = { connectToPhone(device.address) },
                             enabled = device.address.isNotBlank() &&
                                     (!isConnected || deviceConnected),
