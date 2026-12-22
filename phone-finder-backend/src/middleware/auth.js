@@ -8,8 +8,12 @@ export async function requireAuth(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(payload.sub).select("_id name email");
+    const user = await User.findById(payload.sub).select("_id name email tokenVersion");
     if (!user) return res.status(401).json({ message: "Session is no longer valid." });
+    const tokenVersion = payload.tokenVersion ?? 0;
+    if (!Number.isInteger(tokenVersion) || tokenVersion !== (user.tokenVersion ?? 0)) {
+      return res.status(401).json({ message: "Session has been revoked. Please sign in again." });
+    }
     req.user = user;
     return next();
   } catch (error) {
