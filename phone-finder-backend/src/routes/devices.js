@@ -34,6 +34,29 @@ router.post("/register", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.patch("/:id/status", async (req, res, next) => {
+  try {
+    const { bluetoothEnabled, locationEnabled, internetConnected, batteryLevel } = req.body;
+    const booleanFields = [bluetoothEnabled, locationEnabled, internetConnected];
+    if (booleanFields.some(value => value !== undefined && typeof value !== "boolean") ||
+        (batteryLevel !== undefined && (!Number.isInteger(batteryLevel) || batteryLevel < 0 || batteryLevel > 100))) {
+      return res.status(400).json({ message: "Invalid device status payload." });
+    }
+    const update = { lastSeen: new Date(), statusUpdatedAt: new Date() };
+    if (bluetoothEnabled !== undefined) update.bluetoothEnabled = bluetoothEnabled;
+    if (locationEnabled !== undefined) update.locationEnabled = locationEnabled;
+    if (internetConnected !== undefined) update.internetConnected = internetConnected;
+    if (batteryLevel !== undefined) update.batteryLevel = batteryLevel;
+    const device = await Device.findOneAndUpdate(
+      { _id: req.params.id, ownerId: req.user._id },
+      { $set: update },
+      { new: true, runValidators: true }
+    ).select("-beaconToken").lean();
+    if (!device) return res.status(404).json({ message: "Registered device not found." });
+    res.json({ device });
+  } catch (error) { next(error); }
+});
+
 router.delete("/:id", async (req, res, next) => {
   try {
     const device = await Device.findOneAndDelete({ _id: req.params.id, ownerId: req.user._id }).select("+beaconToken");
