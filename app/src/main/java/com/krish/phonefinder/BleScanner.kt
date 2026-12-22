@@ -38,6 +38,9 @@ class BleScanner(context: Context) {
 
     var onRelayBeaconFound: ((String, Int) -> Unit)? = null
 
+    /** Connectable Phone Finder relay peers advertising the GATT service. */
+    var onRelayPeerFound: ((String, Int) -> Unit)? = null
+
     var onDeviceAddressFound: ((String, String) -> Unit)? = null
 
     var onNearbyDeviceFound: ((String, String, Int, Boolean) -> Unit)? = null
@@ -99,10 +102,12 @@ class BleScanner(context: Context) {
                     }
                 }
 
-                if (relayOnly) return
-
                 val isOurDevice = uuids.any { it.uuid == serviceUuid }
                 val address = result.device.address
+                if (relayOnly) {
+                    if (isOurDevice) mainHandler.post { onRelayPeerFound?.invoke(address, result.rssi) }
+                    return
+                }
                 val advertisedName = result.scanRecord?.deviceName
                     ?: runCatching { result.device.name }.getOrNull()
                     ?: "Unknown Bluetooth device"
