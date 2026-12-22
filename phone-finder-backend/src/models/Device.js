@@ -13,6 +13,8 @@ const deviceSchema = new mongoose.Schema({
   locationEnabled: { type: Boolean, default: null },
   internetConnected: { type: Boolean, default: null },
   batteryLevel: { type: Number, min: 0, max: 100, default: null },
+  recoveryReady: { type: Boolean, default: false },
+  lostModeActive: { type: Boolean, default: false },
   statusUpdatedAt: { type: Date, default: null },
   lastSeen: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now }
