@@ -40,6 +40,9 @@ class BleScanner(context: Context) {
     // NEW: Device ID + Bluetooth address callback
     var onDeviceAddressFound: ((String, String) -> Unit)? = null
 
+    // Reports every BLE advertiser, not only Phone Finder devices.
+    var onNearbyDeviceFound: ((String, String, Int, Boolean) -> Unit)? = null
+
     private fun updateStatus(message: String) {
 
         Log.d("PhoneFinderBLE", message)
@@ -100,19 +103,23 @@ class BleScanner(context: Context) {
                 }
 
                 val uuids = result.scanRecord?.serviceUuids
+                val isOurDevice = uuids?.any { it.uuid == serviceUuid } == true
+                val address = result.device.address
+                val advertisedName = result.scanRecord?.deviceName
+                    ?: runCatching { result.device.name }.getOrNull()
+                    ?: "Unknown Bluetooth device"
+
+                mainHandler.post {
+                    onNearbyDeviceFound?.invoke(advertisedName, address, result.rssi, isOurDevice)
+                }
 
                 Log.d(
                     "PhoneFinderBLE",
                     "RAW DEVICE | RSSI=${result.rssi} | UUIDs=$uuids"
                 )
 
-                val isOurDevice = uuids?.any {
-                    it.uuid == serviceUuid
-                } == true
-
                 if (!isOurDevice) return
 
-                val address = result.device.address
 
                 val deviceId = discoveredDevices.getOrPut(address) {
                     "Device ${nextDeviceNumber++}"
