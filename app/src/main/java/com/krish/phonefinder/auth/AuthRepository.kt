@@ -66,8 +66,8 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
         val token = tokenStore.read() ?: return null
         return try {
             api.currentUser(token)
-        } catch (error: java.io.IOException) {
-            if (error.message?.contains("401") == true) tokenStore.clear()
+        } catch (error: ApiException) {
+            if (error.statusCode == 401) tokenStore.clear()
             throw error
         }
     }
