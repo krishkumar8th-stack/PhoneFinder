@@ -116,17 +116,19 @@ fun LostPhoneScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (isRemoteTarget) "REMOTE LOST MODE" else "RECOVERY READINESS", color = Color.White.copy(alpha = .76f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                    Text(if (isRemoteTarget) { if (isTracking) "Lost Mode active" else "Lost Mode is off" } else { if (isTracking) "Recovery Ready armed" else "Recovery Ready is off" }, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isRemoteTarget) { if (!isTracking) "Lost Mode is off" else if (isLostModeActive) "Lost Mode active" else "Command pending" } else { if (isTracking) "Recovery Ready armed" else "Recovery Ready is off" }, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
-                Surface(shape = CircleShape, color = if (isTracking) Color(0xFF0B9F78) else Color.White.copy(alpha = .18f)) {
-                    Text(if (if (isRemoteTarget) isTracking else isTracking) "ACTIVE" else "OFF", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                val activeIndicator = if (isRemoteTarget) isLostModeActive else isTracking
+                Surface(shape = CircleShape, color = if (activeIndicator) Color(0xFF0B9F78) else Color.White.copy(alpha = .18f)) {
+                    Text(if (activeIndicator) "ACTIVE" else if (isRemoteTarget && isTracking) "PENDING" else "OFF", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(15.dp))
             Text(
                 if (isRemoteTarget) {
-                    if (isTracking) "The target phone has reported Lost Mode as active. Location updates depend on its Recovery Ready service and internet connection."
-                    else "Activate Lost Mode remotely. The target phone must have Recovery Ready enabled in advance."
+                    if (!isTracking) "Activate Lost Mode remotely. The target phone must have Recovery Ready enabled in advance."
+                    else if (isLostModeActive) "The target phone has acknowledged Lost Mode. Location updates depend on its GPS, permissions and internet connection."
+                    else "The cloud request is saved, but the target has not acknowledged it yet. It may be offline or Recovery Ready may be disabled."
                 } else {
                     if (isTracking) "This phone is armed and will wait for an authenticated remote Lost Mode command. GPS is not continuously collected while idle."
                     else "Enable Recovery Ready before leaving this phone. A persistent notification will remain visible."
