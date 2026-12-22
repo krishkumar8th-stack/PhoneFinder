@@ -161,7 +161,7 @@ class CommunityRelayService : Service() {
         }
         // Keep a small batch per encounter so we do not flood the legacy ATT write queue.
         for (sighting in sightings.take(3)) {
-            val packet = runCatching {
+            val packet = try {
                 OfflineRelayPacketCodec.encode(
                     OfflineRelayPacket(
                         beaconToken = sighting.beaconToken,
@@ -170,10 +170,10 @@ class CommunityRelayService : Service() {
                         accuracyMeters = (sighting.accuracyMeters ?: 0f).coerceIn(0f, 10_000f),
                         rssi = sighting.rssi.coerceIn(-127, 0),
                         seenAt = sighting.seenAt,
-                        hopCount = 0
+                        hopCount = (sighting.hopCount + 1).coerceAtMost(OfflineRelayPacketCodec.MAX_HOPS)
                     )
                 )
-            }.getOrElse {
+            } catch (error: Exception) {
                 Log.w(TAG, "Skipping invalid queued relay packet")
                 continue
             }
@@ -203,7 +203,8 @@ class CommunityRelayService : Service() {
                 longitude = packet.longitude,
                 accuracyMeters = packet.accuracyMeters,
                 rssi = packet.rssi,
-                seenAt = packet.seenAt
+                seenAt = packet.seenAt,
+                hopCount = packet.hopCount
             )
         )
         if (inserted != -1L) {
