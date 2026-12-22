@@ -481,9 +481,11 @@ fun PhoneFinderApp() {
                         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
                     val connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                    val advertiseGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
                     val locationGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    if (scanGranted && connectGranted && locationGranted) {
+                    if (scanGranted && connectGranted && advertiseGranted && locationGranted) {
                         runCatching {
                             ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
                                 action = CommunityRelayService.ACTION_START
@@ -1145,11 +1147,14 @@ fun PhoneFinderApp() {
         val connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             permissions[Manifest.permission.BLUETOOTH_CONNECT] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val advertiseGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            permissions[Manifest.permission.BLUETOOTH_ADVERTISE] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
         val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (scanGranted && connectGranted && locationGranted) {
+        if (scanGranted && connectGranted && advertiseGranted && locationGranted) {
             coroutineScope.launch {
                 relayLoading = true
                 val relayPrefs = context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
@@ -1183,6 +1188,7 @@ fun PhoneFinderApp() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 required.add(Manifest.permission.BLUETOOTH_SCAN)
                 required.add(Manifest.permission.BLUETOOTH_CONNECT)
+            required.add(Manifest.permission.BLUETOOTH_ADVERTISE)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) required.add(Manifest.permission.POST_NOTIFICATIONS)
             val missing = required.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
