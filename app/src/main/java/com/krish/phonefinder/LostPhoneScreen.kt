@@ -30,10 +30,18 @@ fun LostPhoneScreen(
     onStopTracking: () -> Unit,
     onRequestAlarm: () -> Unit,
     alarmMessage: String?,
+    remoteDeviceName: String = "This phone",
+    remoteDeviceStatus: String = "Status unavailable",
+    remoteLastSeen: String = "Not reported yet",
+    cloudDevices: List<Pair<String, String>> = emptyList(),
+    selectedCloudDeviceId: String? = null,
+    onSelectCloudDevice: (String) -> Unit = {},
+    isRemoteTarget: Boolean = false,
     onOpenMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showConfirm by remember { mutableStateOf(false) }
+    var showDevicePicker by remember { mutableStateOf(false) }
     val bg = if (isDark) Color(0xFF080F20) else Color(0xFFF4F6FC)
     val card = if (isDark) Color(0xFF111D34) else Color.White
     val ink = if (isDark) Color(0xFFF7F9FF) else Color(0xFF17243A)
@@ -65,10 +73,33 @@ fun LostPhoneScreen(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("Lost Phone", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Recovery status and last known location", color = muted, fontSize = 12.sp)
+                Text("Remote recovery and last known location", color = muted, fontSize = 12.sp)
             }
             Surface(shape = RoundedCornerShape(50), color = Color(0xFFE34D65).copy(alpha = 0.11f)) {
                 Text("RECOVERY", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFFE34D65), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (cloudDevices.isNotEmpty()) {
+            Box {
+                OutlinedButton(
+                    onClick = { showDevicePicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Text("Target device: $remoteDeviceName  ▾")
+                }
+                DropdownMenu(expanded = showDevicePicker, onDismissRequest = { showDevicePicker = false }) {
+                    cloudDevices.forEach { (id, name) ->
+                        DropdownMenuItem(
+                            text = { Text(name) },
+                            onClick = {
+                                onSelectCloudDevice(id)
+                                showDevicePicker = false
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -148,6 +179,14 @@ fun LostPhoneScreen(
         }
 
         SectionHeading("Device & connection", "Bluetooth and GPS have independent status.", ink, muted)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).border(1.dp, outline, RoundedCornerShape(20.dp)).padding(16.dp)) {
+            Text("Selected device · $remoteDeviceName", color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.height(7.dp))
+            Text(remoteDeviceStatus, color = muted, fontSize = 11.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("Last cloud update: $remoteLastSeen", color = muted, fontSize = 10.sp)
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             InfoTile("Bluetooth", "Manage on Devices", "ᛒ", blue, card, outline, ink, muted, Modifier.weight(1f))
             InfoTile("GPS sharing", if (isTracking) "Tracking active" else "Not active", "⌖", if (isTracking) green else muted, card, outline, ink, muted, Modifier.weight(1f))
@@ -166,7 +205,7 @@ fun LostPhoneScreen(
         AlertDialog(
             onDismissRequest = { showConfirm = false },
             title = { Text(if (isTracking) "Stop recovery tracking?" else "Activate Lost Mode?") },
-            text = { Text(if (isTracking) "The location foreground service will stop collecting new GPS updates." else "Phone Finder will request location permission if needed and start its visible location tracking service. Bluetooth discovery remains separate.") },
+            text = { Text(if (isTracking) "The tracking service will stop or the cloud Lost Mode flag will be cleared for the selected device." else if (isRemoteTarget) "This sends a cloud Lost Mode request. The target phone must already have Phone Finder Recovery Ready running; Android does not allow an ordinary app to start a location foreground service remotely on demand." else "Phone Finder will request location permission if needed and start its visible location tracking service. Bluetooth discovery remains separate.") },
             confirmButton = {
                 TextButton(onClick = {
                     if (isTracking) onStopTracking() else onStartTracking()
