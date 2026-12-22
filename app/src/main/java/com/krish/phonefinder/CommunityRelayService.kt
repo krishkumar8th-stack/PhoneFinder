@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CommunityRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -70,23 +71,56 @@ class CommunityRelayService : Service() {
     }
 
     private fun handleBeacon(token: String, rssi: Int) {
-        val now = System.currentTimeMillis()
-        val previous = lastUpload[token] ?: 0L
-        if (now - previous < 60_000L) return
-        lastUpload[token] = now
         if (!hasLocationPermission()) return
+
+        val now = System.currentTimeMillis()
+        val accepted = AtomicBoolean(false)
+        lastUpload.compute(token) { _, previous ->
+            if (previous == null || now - previous >= 60_000L) {
+                accepted.set(true)
+                now
+            } else {
+                previous
+            }
+        }
+        if (!accepted.get()) return
+
+        val cancellation = CancellationTokenSource()
         try {
-            locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+            locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancellation.token)
                 .addOnSuccessListener { location ->
-                    if (location == null) return@addOnSuccessListener
+                    if (location == null) {
+                        lastUpload.remove(token, now)
+                        cancellation.cancel()
+                        return@addOnSuccessListener
+                    }
                     scope.launch {
-                        runCatching {
-                            auth.uploadRelaySighting(token, location.latitude, location.longitude, location.accuracy, rssi)
-                        }.onFailure { Log.w(TAG, "Relay sighting upload failed: ${it.message}") }
+                        try {
+                            auth.uploadRelaySighting(
+                                token, location.latitude, location.longitude, location.accuracy, rssi
+                            )
+                            lastUpload[token] = System.currentTimeMillis()
+                        } catch (error: Exception) {
+                            lastUpload.remove(token, now)
+                            Log.w(TAG, "Relay sighting upload failed: ${error.message}")
+                        } finally {
+                            cancellation.cancel()
+                        }
                     }
                 }
+                .addOnFailureListener { error ->
+                    lastUpload.remove(token, now)
+                    cancellation.cancel()
+                    Log.w(TAG, "Relay location lookup failed: ${error.message}")
+                }
         } catch (error: SecurityException) {
+            lastUpload.remove(token, now)
+            cancellation.cancel()
             Log.w(TAG, "Location permission unavailable for relay")
+        } catch (error: Exception) {
+            lastUpload.remove(token, now)
+            cancellation.cancel()
+            Log.w(TAG, "Relay location lookup failed: ${error.message}")
         }
     }
 
