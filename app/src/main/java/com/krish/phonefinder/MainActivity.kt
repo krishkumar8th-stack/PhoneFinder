@@ -277,7 +277,7 @@ fun PhoneFinderApp() {
     }
 
     BackHandler(enabled = selectedTab != "Home") {
-        selectedTab = "Home"
+        selectedTab = if (selectedTab == "Security Center") "Settings" else "Home"
     }
 
     // Cloud GPS history is uploaded only while the user has explicitly enabled Lost Mode.
