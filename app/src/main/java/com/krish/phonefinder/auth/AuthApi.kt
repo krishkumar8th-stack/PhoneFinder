@@ -48,13 +48,13 @@ class AuthApi(
     }
 
     suspend fun reportDeviceStatus(
-        token: String, deviceId: String, bluetoothEnabled: Boolean,
-        locationEnabled: Boolean, internetConnected: Boolean, batteryLevel: Int?
+        token: String, deviceId: String, bluetoothEnabled: Boolean?,
+        locationEnabled: Boolean?, internetConnected: Boolean?, batteryLevel: Int?
     ): JSONObject {
         val payload = JSONObject()
-            .put("bluetoothEnabled", bluetoothEnabled)
-            .put("locationEnabled", locationEnabled)
-            .put("internetConnected", internetConnected)
+        bluetoothEnabled?.let { payload.put("bluetoothEnabled", it) }
+        locationEnabled?.let { payload.put("locationEnabled", it) }
+        internetConnected?.let { payload.put("internetConnected", it) }
         batteryLevel?.let { payload.put("batteryLevel", it) }
         return authorized("api/devices/$deviceId/status", token, "PATCH", payload)
     }
