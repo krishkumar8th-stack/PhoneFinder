@@ -26,7 +26,7 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun getLocations(deviceId: String? = null): JSONObject = api.getLocations(requireToken(), deviceId)
 
-    suspend fun reportDeviceStatus(deviceId: String, bluetoothEnabled: Boolean, locationEnabled: Boolean, internetConnected: Boolean, batteryLevel: Int?): JSONObject =
+    suspend fun reportDeviceStatus(deviceId: String, bluetoothEnabled: Boolean?, locationEnabled: Boolean?, internetConnected: Boolean?, batteryLevel: Int?): JSONObject =
         api.reportDeviceStatus(requireToken(), deviceId, bluetoothEnabled, locationEnabled, internetConnected, batteryLevel)
 
     suspend fun clearLocations(): JSONObject = api.clearLocations(requireToken())
