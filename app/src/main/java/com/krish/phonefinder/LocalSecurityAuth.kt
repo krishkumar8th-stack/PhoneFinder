@@ -20,6 +20,11 @@ internal class LocalSecurityAuth(context: Context) {
     val pinEnabled: Boolean get() = prefs.getBoolean("pin_enabled", false)
     val fingerprintEnabled: Boolean get() = prefs.getBoolean("fingerprint_enabled", false)
     val hasPin: Boolean get() = prefs.contains("pin_ciphertext") && prefs.contains("pin_iv")
+    val setupPromptDismissed: Boolean get() = prefs.getBoolean("security_setup_prompt_dismissed", false)
+
+    fun dismissSetupPrompt() {
+        prefs.edit().putBoolean("security_setup_prompt_dismissed", true).apply()
+    }
 
     fun setPin(pin: String) {
         require(pin.matches(Regex("\\d{6}"))) { "PIN must contain exactly 6 digits." }
