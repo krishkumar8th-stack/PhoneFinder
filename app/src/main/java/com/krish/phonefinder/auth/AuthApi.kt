@@ -42,8 +42,22 @@ class AuthApi(
 
     suspend fun clearLocations(token: String): JSONObject = authorized("api/locations", token, "DELETE", JSONObject())
 
-    suspend fun getLocations(token: String): JSONObject =
-        authorized("api/locations?limit=500", token, "GET")
+    suspend fun getLocations(token: String, deviceId: String? = null): JSONObject {
+        val query = deviceId?.takeIf { it.isNotBlank() }?.let { "&deviceId=$it" }.orEmpty()
+        return authorized("api/locations?limit=500$query", token, "GET")
+    }
+
+    suspend fun reportDeviceStatus(
+        token: String, deviceId: String, bluetoothEnabled: Boolean,
+        locationEnabled: Boolean, internetConnected: Boolean, batteryLevel: Int?
+    ): JSONObject {
+        val payload = JSONObject()
+            .put("bluetoothEnabled", bluetoothEnabled)
+            .put("locationEnabled", locationEnabled)
+            .put("internetConnected", internetConnected)
+        batteryLevel?.let { payload.put("batteryLevel", it) }
+        return authorized("api/devices/$deviceId/status", token, "PATCH", payload)
+    }
 
     suspend fun setRelayOptIn(token: String, enabled: Boolean): JSONObject =
         authorized("api/relay/opt-in", token, "PUT", JSONObject().put("enabled", enabled))
@@ -88,6 +102,7 @@ class AuthApi(
             when (method) {
                 "POST" -> builder.post(payload!!.toString().toRequestBody(jsonType))
                 "PUT" -> builder.put(payload!!.toString().toRequestBody(jsonType))
+                "PATCH" -> builder.patch(payload!!.toString().toRequestBody(jsonType))
                 "DELETE" -> builder.delete(payload!!.toString().toRequestBody(jsonType))
                 else -> builder.get()
             }
