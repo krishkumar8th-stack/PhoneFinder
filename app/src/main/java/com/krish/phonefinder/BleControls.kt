@@ -395,26 +395,16 @@ fun BleControls(
     }
 
     fun stopAdvertisingNow() {
-        try {
-            advertiser.stopAdvertising()
-        } catch (_: SecurityException) {
-            bleStatus = "Bluetooth permission required"
-        }
-
+        val stopped = advertiser.stopAdvertising()
         isAdvertising = false
         pendingAdvertising = false
-        bleStatus = "Advertising stopped"
+        bleStatus = if (stopped) "Advertising stopped" else "Bluetooth permission required"
     }
 
     fun stopScanningNow() {
-        try {
-            scanner.stopScanning()
-        } catch (_: SecurityException) {
-            bleStatus = "Bluetooth permission required"
-        }
-
+        val stopped = scanner.stopScanning()
         isScanning = false
-        bleStatus = "Scanning stopped"
+        bleStatus = if (stopped) "Scanning stopped" else "Bluetooth permission required"
     }
 
     val locationCallback = remember {
