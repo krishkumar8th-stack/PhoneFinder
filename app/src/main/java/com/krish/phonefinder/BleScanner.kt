@@ -254,41 +254,26 @@ class BleScanner(context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun stopScanning() {
-
+    fun stopScanning(): Boolean {
+        var stopped = true
         try {
-
-            val scanner =
-                bluetoothManager.adapter?.bluetoothLeScanner
-
-            scanCallback?.let { callback ->
-                scanner?.stopScan(callback)
-            }
-
+            val scanner = bluetoothManager.adapter?.bluetoothLeScanner
+            scanCallback?.let { callback -> scanner?.stopScan(callback) }
             updateStatus("BLE SCANNING STOPPED")
-
         } catch (e: SecurityException) {
-
-            Log.e(
-                "PhoneFinderBLE",
-                "Permission missing while stopping scan",
-                e
-            )
-
+            stopped = false
+            updateStatus("Bluetooth permission missing while stopping scan")
+            Log.e("PhoneFinderBLE", "Permission missing while stopping scan", e)
         } catch (e: Exception) {
-
-            Log.e(
-                "PhoneFinderBLE",
-                "Stop scanning error",
-                e
-            )
-
+            stopped = false
+            updateStatus("Stop scanning error: ${e.message}")
+            Log.e("PhoneFinderBLE", "Stop scanning error", e)
         } finally {
-
             scanCallback = null
             discoveredDevices.clear()
             nextDeviceNumber.set(1)
         }
+        return stopped
     }
 
     fun isCurrentlyScanning(): Boolean {
