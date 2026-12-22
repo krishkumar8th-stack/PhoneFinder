@@ -7,6 +7,7 @@ import Location from "../models/Location.js";
 import LostMode from "../models/LostMode.js";
 import RelayPreference from "../models/RelayPreference.js";
 import RelaySighting from "../models/RelaySighting.js";
+import AlarmCommand from "../models/AlarmCommand.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
@@ -95,7 +96,8 @@ router.delete("/account", requireAuth, async (req, res, next) => {
       LostMode.deleteMany({ ownerId: user._id }),
       RelayPreference.deleteOne({ userId: user._id }),
       RelaySighting.deleteMany({ relayUserId: user._id }),
-      RelaySighting.deleteMany({ beaconToken: { $in: beaconTokens } })
+      RelaySighting.deleteMany({ beaconToken: { $in: beaconTokens } }),
+      AlarmCommand.deleteMany({ ownerId: user._id })
     ]);
     await User.deleteOne({ _id: user._id });
     res.json({ message: "Account and associated cloud data deleted." });
