@@ -184,6 +184,116 @@ private fun SecurityUnlockScreen(
     }
 }
 
+
+@Composable
+private fun SecuritySetupDialog(
+    security: LocalSecurityAuth,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var fingerprintEnabled by remember { mutableStateOf(security.fingerprintEnabled) }
+
+    fun enableFingerprint() {
+        if (activity == null) {
+            error = "Fingerprint verification is unavailable on this screen."
+            return
+        }
+        val availability = BiometricManager.from(context)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+            error = when (availability) {
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
+                    "Add a fingerprint in Android Settings first."
+                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
+                    "This phone has no supported fingerprint sensor."
+                else -> "Fingerprint is currently unavailable."
+            }
+            return
+        }
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(context),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    security.setFingerprintEnabled(true)
+                    fingerprintEnabled = true
+                    error = null
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    error = errString.toString()
+                }
+                override fun onAuthenticationFailed() {
+                    error = "Fingerprint not recognized. Try again."
+                }
+            }
+        )
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Enable Phone Finder fingerprint")
+                .setSubtitle("Verify a fingerprint enrolled on this phone")
+                .setNegativeButtonText("Cancel")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .build()
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Secure Phone Finder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Set an app PIN or enable this phone's fingerprint. You can skip and set it up later.")
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { value ->
+                        if (value.length <= 6 && value.all(Char::isDigit)) pin = value
+                    },
+                    label = { Text("Create 6-digit PIN") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { value ->
+                        if (value.length <= 6 && value.all(Char::isDigit)) confirmPin = value
+                    },
+                    label = { Text("Confirm PIN") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                OutlinedButton(
+                    onClick = { enableFingerprint() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (fingerprintEnabled) "Fingerprint enabled" else "Enable fingerprint")
+                }
+                if (error != null) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    pin.length != 6 -> error = "Enter a 6-digit PIN."
+                    pin != confirmPin -> error = "PINs do not match."
+                    else -> {
+                        security.setPin(pin)
+                        onDismiss()
+                    }
+                }
+            }) { Text("Save PIN") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Skip for now") }
+        }
+    )
+}
+
 private val DarkBackground = Color(0xFF0B1220)
 private val DarkCard = Color(0xFF151F30)
 
@@ -273,12 +383,16 @@ fun PhoneFinderApp() {
     var securityGateVisible by remember { mutableStateOf(false) }
     var securityGateTitle by remember { mutableStateOf("Unlock Phone Finder") }
     var pendingSecurityAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showSecuritySetup by remember { mutableStateOf(false) }
 
     LaunchedEffect(sessionChecked, hasEnteredApp) {
-        if (sessionChecked && hasEnteredApp &&
-            (localSecurityAuth.pinEnabled || localSecurityAuth.fingerprintEnabled)) {
-            securityGateTitle = "Unlock Phone Finder"
-            securityGateVisible = true
+        if (sessionChecked && hasEnteredApp) {
+            if (localSecurityAuth.pinEnabled || localSecurityAuth.fingerprintEnabled) {
+                securityGateTitle = "Unlock Phone Finder"
+                securityGateVisible = true
+            } else if (!localSecurityAuth.setupPromptDismissed) {
+                showSecuritySetup = true
+            }
         }
     }
 
@@ -979,6 +1093,16 @@ fun PhoneFinderApp() {
     // MAIN SCAFFOLD + DYNAMIC THEME
 
     PhoneFinderTheme(darkTheme = isDark) {
+
+        if (showSecuritySetup) {
+            SecuritySetupDialog(
+                security = localSecurityAuth,
+                onDismiss = {
+                    localSecurityAuth.dismissSetupPrompt()
+                    showSecuritySetup = false
+                }
+            )
+        }
 
         if (securityGateVisible) {
             SecurityUnlockScreen(
