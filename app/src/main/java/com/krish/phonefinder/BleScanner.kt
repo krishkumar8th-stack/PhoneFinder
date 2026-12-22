@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 class BleScanner(context: Context) {
 
@@ -28,9 +30,9 @@ class BleScanner(context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val discoveredDevices = mutableMapOf<String, String>()
+    private val discoveredDevices = ConcurrentHashMap<String, String>()
 
-    private var nextDeviceNumber = 1
+    private val nextDeviceNumber = AtomicInteger(1)
 
     // Existing status callback
     var onStatusChanged: ((String) -> Unit)? = null
@@ -86,7 +88,7 @@ class BleScanner(context: Context) {
             }
 
             discoveredDevices.clear()
-            nextDeviceNumber = 1
+            nextDeviceNumber.set(1)
 
             val settings = ScanSettings.Builder()
                 .setScanMode(
@@ -101,6 +103,8 @@ class BleScanner(context: Context) {
                     val token = manufacturerToken.joinToString("") { "%02x".format(it.toInt() and 0xff) }
                     mainHandler.post { onRelayBeaconFound?.invoke(token, result.rssi) }
                 }
+
+                if (relayOnly) return
 
                 val uuids = result.scanRecord?.serviceUuids
                 val isOurDevice = uuids?.any { it.uuid == serviceUuid } == true
@@ -121,8 +125,8 @@ class BleScanner(context: Context) {
                 if (!isOurDevice) return
 
 
-                val deviceId = discoveredDevices.getOrPut(address) {
-                    "Device ${nextDeviceNumber++}"
+                val deviceId = discoveredDevices.computeIfAbsent(address) {
+                    "Device ${nextDeviceNumber.getAndIncrement()}"
                 }
 
                 Log.d(
@@ -152,12 +156,14 @@ class BleScanner(context: Context) {
                     callbackType: Int,
                     result: ScanResult
                 ) {
+                    if (scanCallback !== this) return
                     processResult(result)
                 }
 
                 override fun onBatchScanResults(
                     results: MutableList<ScanResult>
                 ) {
+                    if (scanCallback !== this) return
 
                     Log.d(
                         "PhoneFinderBLE",
@@ -170,7 +176,7 @@ class BleScanner(context: Context) {
                 }
 
                 override fun onScanFailed(errorCode: Int) {
-
+                    if (scanCallback !== this) return
                     scanCallback = null
 
                     val message = when (errorCode) {
@@ -281,7 +287,7 @@ class BleScanner(context: Context) {
 
             scanCallback = null
             discoveredDevices.clear()
-            nextDeviceNumber = 1
+            nextDeviceNumber.set(1)
         }
     }
 
