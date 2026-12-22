@@ -460,25 +460,42 @@ fun PhoneFinderApp() {
 
     LaunchedEffect(signedInUser) {
         if (signedInUser != null) {
+            val relayPrefs = context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
+            relayEnabled = relayPrefs.getBoolean("relay_opt_in_local", false)
             runCatching { authRepository.getRelayOptIn().optBoolean("enabled", false) }
                 .onSuccess { enabled ->
+                    relayPrefs.edit().putBoolean("relay_opt_in_local", enabled)
+                        .putBoolean("relay_opt_in_synced", true).apply()
                     relayEnabled = enabled
-                    if (enabled) {
-                        val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-                        val locationGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        if (scanGranted && locationGranted) {
-                            runCatching {
-                                ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
-                                    action = CommunityRelayService.ACTION_START
-                                })
-                            }.onFailure { relayMessage = "Open Community Relay to resume: ${it.message}" }
-                        }
+                }
+                .onFailure { relayMessage = "Using saved Community Relay preference while offline." }
+
+            while (true) {
+                if (!relayPrefs.getBoolean("relay_opt_in_synced", false)) {
+                    val desired = relayPrefs.getBoolean("relay_opt_in_local", false)
+                    runCatching { authRepository.setRelayOptIn(desired) }
+                        .onSuccess { relayPrefs.edit().putBoolean("relay_opt_in_synced", true).apply() }
+                }
+                if (relayPrefs.getBoolean("relay_opt_in_local", false)) {
+                    val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                    val connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                    val locationGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (scanGranted && connectGranted && locationGranted) {
+                        runCatching {
+                            ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
+                                action = CommunityRelayService.ACTION_START
+                            })
+                        }.onFailure { relayMessage = "Open Community Relay to resume: ${it.message}" }
                     }
                 }
-                .onFailure { relayMessage = it.message ?: "Could not load relay preference." }
-        } else { relayEnabled = false }
+                delay(60_000L)
+            }
+        } else {
+            relayEnabled = false
+        }
     }
 
     var locationText by remember {
@@ -1135,15 +1152,21 @@ fun PhoneFinderApp() {
         if (scanGranted && connectGranted && locationGranted) {
             coroutineScope.launch {
                 relayLoading = true
+                val relayPrefs = context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
+                relayPrefs.edit().putBoolean("relay_opt_in_local", true).putBoolean("relay_opt_in_synced", false).apply()
                 try {
-                    authRepository.setRelayOptIn(true)
                     ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
                         action = CommunityRelayService.ACTION_START
                     })
                     relayEnabled = true
-                    relayMessage = "Community Relay enabled. This phone may share its location for matching lost-device sightings."
+                    relayMessage = "Community Relay enabled locally. Nearby Bluetooth relays work without internet."
+                    runCatching { authRepository.setRelayOptIn(true) }
+                        .onSuccess { relayPrefs.edit().putBoolean("relay_opt_in_synced", true).apply() }
+                        .onFailure { relayMessage = "Relay is enabled offline; cloud consent will sync when internet returns." }
                 } catch (error: Exception) {
-                    relayMessage = error.message ?: "Could not enable Community Relay."
+                    relayPrefs.edit().putBoolean("relay_opt_in_local", false).apply()
+                    relayEnabled = false
+                    relayMessage = error.message ?: "Could not start Community Relay."
                 } finally { relayLoading = false }
             }
         } else relayMessage = "Bluetooth and location permissions are required to relay sightings."
@@ -1167,16 +1190,17 @@ fun PhoneFinderApp() {
         } else {
             coroutineScope.launch {
                 relayLoading = true
-                try {
-                    authRepository.setRelayOptIn(false)
-                    context.startService(Intent(context, CommunityRelayService::class.java).apply {
-                        action = CommunityRelayService.ACTION_STOP
-                    })
-                    relayEnabled = false
-                    relayMessage = "Community Relay disabled."
-                } catch (error: Exception) {
-                    relayMessage = error.message ?: "Could not disable Community Relay."
-                } finally { relayLoading = false }
+                val relayPrefs = context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
+                relayPrefs.edit().putBoolean("relay_opt_in_local", false).putBoolean("relay_opt_in_synced", false).apply()
+                context.startService(Intent(context, CommunityRelayService::class.java).apply {
+                    action = CommunityRelayService.ACTION_STOP
+                })
+                relayEnabled = false
+                relayMessage = "Community Relay disabled on this phone."
+                runCatching { authRepository.setRelayOptIn(false) }
+                    .onSuccess { relayPrefs.edit().putBoolean("relay_opt_in_synced", true).apply() }
+                    .onFailure { relayMessage = "Relay stopped locally; opt-out will sync when internet returns." }
+                relayLoading = false
             }
         }
     }
