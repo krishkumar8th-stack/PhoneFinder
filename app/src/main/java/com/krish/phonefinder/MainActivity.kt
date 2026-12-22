@@ -605,10 +605,7 @@ fun PhoneFinderApp() {
                 ContextCompat.startForegroundService(context, serviceIntent)
                 isTracking = true
                 locationText = if (beaconToken != null) "Lost Mode and BLE beacon active" else "Live tracking active"
-                deviceId?.let { id ->
-                    runCatching { authRepository.setLostMode(id, true) }
-                        .onFailure { android.util.Log.w("PhoneFinder", "Lost Mode cloud sync failed", it) }
-                }
+                locationText = "Recovery Ready is armed; waiting for remote Lost Mode activation."
             } catch (e: Exception) {
                 isTracking = false
                 locationText = "Unable to start tracking"
@@ -1199,6 +1196,7 @@ fun PhoneFinderApp() {
                     selectedCloudDeviceId = selectedCloudDeviceId ?: registeredDeviceId,
                     onSelectCloudDevice = { selectedCloudDeviceId = it },
                     isRemoteTarget = (selectedCloudDeviceId ?: registeredDeviceId) != registeredDeviceId,
+                    isLostModeActive = remoteLostModeActive,
                     onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
