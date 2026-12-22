@@ -36,8 +36,8 @@ router.post("/register", async (req, res, next) => {
 
 router.patch("/:id/status", async (req, res, next) => {
   try {
-    const { bluetoothEnabled, locationEnabled, internetConnected, batteryLevel } = req.body;
-    const booleanFields = [bluetoothEnabled, locationEnabled, internetConnected];
+    const { bluetoothEnabled, locationEnabled, internetConnected, batteryLevel, recoveryReady, lostModeActive } = req.body;
+    const booleanFields = [bluetoothEnabled, locationEnabled, internetConnected, recoveryReady, lostModeActive];
     if (booleanFields.some(value => value !== undefined && typeof value !== "boolean") ||
         (batteryLevel !== undefined && (!Number.isInteger(batteryLevel) || batteryLevel < 0 || batteryLevel > 100))) {
       return res.status(400).json({ message: "Invalid device status payload." });
@@ -47,6 +47,8 @@ router.patch("/:id/status", async (req, res, next) => {
     if (locationEnabled !== undefined) update.locationEnabled = locationEnabled;
     if (internetConnected !== undefined) update.internetConnected = internetConnected;
     if (batteryLevel !== undefined) update.batteryLevel = batteryLevel;
+    if (recoveryReady !== undefined) update.recoveryReady = recoveryReady;
+    if (lostModeActive !== undefined) update.lostModeActive = lostModeActive;
     const device = await Device.findOneAndUpdate(
       { _id: req.params.id, ownerId: req.user._id },
       { $set: update },
