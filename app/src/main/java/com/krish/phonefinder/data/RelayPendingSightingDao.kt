@@ -13,6 +13,12 @@ interface RelayPendingSightingDao {
     @Query("SELECT EXISTS(SELECT 1 FROM relay_pending_sightings WHERE beaconToken = :token AND seenAt = :seenAt AND latitude = :latitude AND longitude = :longitude)")
     suspend fun hasObservation(token: String, seenAt: Long, latitude: Double, longitude: Double): Boolean
 
+    @Query("UPDATE relay_pending_sightings SET hopCount = MAX(hopCount, :hopCount) WHERE beaconToken = :token AND seenAt = :seenAt AND latitude = :latitude AND longitude = :longitude")
+    suspend fun updateHopCount(token: String, seenAt: Long, latitude: Double, longitude: Double, hopCount: Int)
+
+    @Query("SELECT * FROM relay_pending_sightings WHERE beaconToken = :token ORDER BY seenAt DESC LIMIT 1")
+    suspend fun getLatestForToken(token: String): RelayPendingSighting?
+
     @Query("SELECT * FROM relay_pending_sightings WHERE nextAttemptAt <= :now ORDER BY queuedAt ASC LIMIT 25")
     suspend fun getDue(now: Long): List<RelayPendingSighting>
 
