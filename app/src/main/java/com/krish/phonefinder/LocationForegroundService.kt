@@ -159,16 +159,16 @@ class LocationForegroundService : Service() {
         }
 
         try {
-            startForeground(
-                NOTIFICATION_ID,
-                createNotification(),
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-                            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
-                        ) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-                } else 0
-            )
+            val foregroundType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                }
+                type
+            } else 0
+            startForeground(NOTIFICATION_ID, createNotification(false), foregroundType)
             isForegroundStarted = true
             trackingPreferences().edit()
                 .putBoolean(KEY_RECOVERY_ARMED, true)
@@ -222,12 +222,7 @@ class LocationForegroundService : Service() {
 
     private fun updateRecoveryNotification(lostModeActive: Boolean) {
         if (!isForegroundStarted) return
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(if (lostModeActive) "Phone Finder · Lost Mode" else "Phone Finder · Recovery Ready")
-            .setContentText(if (lostModeActive) "Secure location recovery is active" else "Waiting for owner-authorised Lost Mode")
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setOngoing(true)
-            .build()
+        val notification = createNotification(lostModeActive)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
@@ -357,7 +352,7 @@ class LocationForegroundService : Service() {
         }
     }
 
-    private fun createNotification(): Notification {
+    private fun createNotification(lostModeActive: Boolean): Notification {
 
         val stopIntent = Intent(
             this,
@@ -375,8 +370,8 @@ class LocationForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Phone Finder")
-            .setContentText("Location tracking is active")
+            .setContentTitle(if (lostModeActive) "Phone Finder · Lost Mode" else "Phone Finder · Recovery Ready")
+            .setContentText(if (lostModeActive) "Secure location recovery is active" else "Waiting for owner-authorised Lost Mode")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .addAction(
