@@ -332,6 +332,7 @@ class BleGattManager(context: Context) {
             if (responseNeeded) gattServer?.sendResponse(
                 device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null
             )
+            updateStatus("GATT SERVER PEER SUBSCRIBED")
         }
     }
 
