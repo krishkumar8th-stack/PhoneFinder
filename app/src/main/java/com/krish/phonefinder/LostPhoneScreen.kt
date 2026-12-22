@@ -37,6 +37,7 @@ fun LostPhoneScreen(
     selectedCloudDeviceId: String? = null,
     onSelectCloudDevice: (String) -> Unit = {},
     isRemoteTarget: Boolean = false,
+    isLostModeActive: Boolean = false,
     onOpenMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -114,17 +115,22 @@ fun LostPhoneScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("LOST MODE", color = Color.White.copy(alpha = .76f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                    Text(if (isTracking) "Recovery tracking active" else "Recovery tracking is off", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isRemoteTarget) "REMOTE LOST MODE" else "RECOVERY READINESS", color = Color.White.copy(alpha = .76f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                    Text(if (isRemoteTarget) { if (isTracking) "Lost Mode active" else "Lost Mode is off" } else { if (isTracking) "Recovery Ready armed" else "Recovery Ready is off" }, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
                 Surface(shape = CircleShape, color = if (isTracking) Color(0xFF0B9F78) else Color.White.copy(alpha = .18f)) {
-                    Text(if (isTracking) "ACTIVE" else "OFF", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (if (isRemoteTarget) isTracking else isTracking) "ACTIVE" else "OFF", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(15.dp))
             Text(
-                if (isTracking) "Location updates are being collected by the foreground service."
-                else "Start recovery tracking to collect this phone’s location while the service is running.",
+                if (isRemoteTarget) {
+                    if (isTracking) "The target phone has reported Lost Mode as active. Location updates depend on its Recovery Ready service and internet connection."
+                    else "Activate Lost Mode remotely. The target phone must have Recovery Ready enabled in advance."
+                } else {
+                    if (isTracking) "This phone is armed and will wait for an authenticated remote Lost Mode command. GPS is not continuously collected while idle."
+                    else "Enable Recovery Ready before leaving this phone. A persistent notification will remain visible."
+                },
                 color = Color.White.copy(alpha = .88f), fontSize = 12.sp, lineHeight = 18.sp
             )
             Spacer(Modifier.height(17.dp))
@@ -134,11 +140,11 @@ fun LostPhoneScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = if (isTracking) Color(0xFFB8324A) else Color.White, contentColor = if (isTracking) Color.White else Color(0xFF2457C5))
             ) {
-                Text(if (isTracking) "Stop Lost Mode" else "Activate Lost Mode", fontWeight = FontWeight.Bold)
+                Text(if (isRemoteTarget) { if (isTracking) "Deactivate Lost Mode" else "Activate Lost Mode" } else { if (isTracking) "Disable Recovery Ready" else "Enable Recovery Ready" }, fontWeight = FontWeight.Bold)
             }
         }
 
-        if (isTracking) {
+        if (isLostModeActive) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).border(1.dp, outline, RoundedCornerShape(20.dp)).padding(16.dp)) {
                 Text("Remote alarm", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("Send a one-time 30-second alarm request to this phone.", color = muted, fontSize = 11.sp)
@@ -204,13 +210,13 @@ fun LostPhoneScreen(
     if (showConfirm) {
         AlertDialog(
             onDismissRequest = { showConfirm = false },
-            title = { Text(if (isTracking) "Stop recovery tracking?" else "Activate Lost Mode?") },
-            text = { Text(if (isTracking) "The tracking service will stop or the cloud Lost Mode flag will be cleared for the selected device." else if (isRemoteTarget) "This sends a cloud Lost Mode request. The target phone must already have Phone Finder Recovery Ready running; Android does not allow an ordinary app to start a location foreground service remotely on demand." else "Phone Finder will request location permission if needed and start its visible location tracking service. Bluetooth discovery remains separate.") },
+            title = { Text(if (isRemoteTarget) { if (isTracking) "Deactivate Lost Mode?" else "Activate Lost Mode remotely?" } else { if (isTracking) "Disable Recovery Ready?" else "Enable Recovery Ready?" }) },
+            text = { Text(if (isRemoteTarget) { if (isTracking) "The cloud Lost Mode flag will be cleared. The target service will stop GPS and BLE when it receives the update." else "This sends an authenticated command to the selected phone. Recovery Ready must already be enabled on that phone; Android does not permit an ordinary app to start a location foreground service remotely on demand." } else { if (isTracking) "The persistent Recovery Ready service will stop. Remote recovery commands will no longer reach this phone." else "Phone Finder will request location, Bluetooth and notification permissions if needed, then keep a visible foreground service ready for remote Lost Mode commands. GPS collection starts only after Lost Mode is activated." } }) },
             confirmButton = {
                 TextButton(onClick = {
                     if (isTracking) onStopTracking() else onStartTracking()
                     showConfirm = false
-                }) { Text(if (isTracking) "Stop tracking" else "Activate") }
+                }) { Text(if (isRemoteTarget) { if (isTracking) "Deactivate" else "Activate remotely" } else { if (isTracking) "Disable" else "Enable Recovery Ready" }) }
             },
             dismissButton = { TextButton(onClick = { showConfirm = false }) { Text("Cancel") } }
         )
