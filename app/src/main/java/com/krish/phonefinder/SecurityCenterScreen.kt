@@ -28,6 +28,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +71,50 @@ fun SecurityCenterScreen(
 ) {
     val context = LocalContext.current
     val devicePolicyManager = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    val localSecurity = remember(context) { LocalSecurityAuth(context) }
+    val activity = context as? FragmentActivity
+    var pinEnabled by remember { mutableStateOf(localSecurity.pinEnabled) }
+    var fingerprintEnabled by remember { mutableStateOf(localSecurity.fingerprintEnabled) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pinEntry by remember { mutableStateOf("") }
+    var pinConfirm by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    var securityMessage by remember { mutableStateOf<String?>(null) }
+
+    fun startFingerprintEnrollment() {
+        val availability = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        if (activity == null) {
+            securityMessage = "Fingerprint setup is unavailable on this screen."
+            return
+        }
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+            securityMessage = when (availability) {
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "Add a fingerprint in this phone's Android settings first."
+                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> "This phone has no supported fingerprint sensor."
+                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "Fingerprint sensor is temporarily unavailable."
+                else -> "A supported fingerprint lock is not available on this phone."
+            }
+            return
+        }
+        val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(context),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    localSecurity.setFingerprintEnabled(true)
+                    fingerprintEnabled = true
+                    securityMessage = "This phone's enrolled fingerprint is enabled."
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    securityMessage = errString.toString()
+                }
+            })
+        prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Enable Phone Finder fingerprint")
+            .setSubtitle("Verify a fingerprint enrolled on this phone")
+            .setNegativeButtonText("Cancel")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .build())
+    }
+
     val isDeviceOwner = devicePolicyManager.isDeviceOwnerApp(context.packageName)
 
     var connectionStatus by remember {
@@ -154,6 +206,33 @@ fun SecurityCenterScreen(
         )
     )
 
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text("Set a 6-digit PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = pinEntry, onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinEntry = it }, label = { Text("New PIN") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                    OutlinedTextField(value = pinConfirm, onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinConfirm = it }, label = { Text("Confirm PIN") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                    if (pinError != null) Text(pinError!!, color = warning, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when {
+                        pinEntry.length != 6 -> pinError = "Enter exactly 6 digits."
+                        pinEntry != pinConfirm -> pinError = "PINs do not match."
+                        else -> runCatching { localSecurity.setPin(pinEntry) }
+                            .onSuccess { pinEnabled = true; showPinDialog = false; securityMessage = "PIN protection enabled on this phone." }
+                            .onFailure { pinError = "Could not securely save the PIN. Try again." }
+                    }
+                }) { Text("Save PIN") }
+            },
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancel") } }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -214,6 +293,39 @@ fun SecurityCenterScreen(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
+            }
+        }
+
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().border(1.dp, outline, RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp), color = card
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("App access security", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Choose either method or enable both. If both are enabled, either method can verify you.", color = muted, fontSize = 11.sp)
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("6-digit PIN", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(if (pinEnabled) "PIN protection is ON" else "PIN protection is OFF", color = muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = pinEnabled, onCheckedChange = { enabled ->
+                        if (enabled) { pinEntry = ""; pinConfirm = ""; pinError = null; showPinDialog = true }
+                        else { localSecurity.setPinEnabled(false); pinEnabled = false }
+                    })
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Fingerprint", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(if (fingerprintEnabled) "This phone's fingerprint is ON" else "This phone's fingerprint is OFF", color = muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = fingerprintEnabled, onCheckedChange = { enabled ->
+                        if (enabled) startFingerprintEnrollment()
+                        else { localSecurity.setFingerprintEnabled(false); fingerprintEnabled = false }
+                    })
+                }
+                if (securityMessage != null) Text(securityMessage!!, color = warning, fontSize = 11.sp)
+                Text("Fingerprint data stays with Android. Phone Finder only receives the authentication result.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
 
