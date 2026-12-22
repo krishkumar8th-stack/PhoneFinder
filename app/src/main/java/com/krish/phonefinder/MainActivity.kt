@@ -1328,12 +1328,14 @@ fun PhoneFinderApp() {
                     onStopTracking = {
                         val targetId = selectedCloudDeviceId ?: registeredDeviceId
                         if (targetId == registeredDeviceId) requireSecurityAuthentication("Confirm stop Recovery Ready") { stopTracking() }
-                        else coroutineScope.launch {
-                            remoteAlarmMessage = runCatching {
-                                authRepository.setLostMode(targetId ?: throw IllegalStateException("Select a registered device."), false)
-                                remoteLostModeActive = false
-                                "Lost Mode was turned off in the cloud. The target service must be reachable to apply the change."
-                            }.getOrElse { it.message ?: "Could not update Lost Mode." }
+                        else requireSecurityAuthentication("Confirm remote Lost Mode off") {
+                            coroutineScope.launch {
+                                remoteAlarmMessage = runCatching {
+                                    authRepository.setLostMode(targetId ?: throw IllegalStateException("Select a registered device."), false)
+                                    remoteLostModeActive = false
+                                    "Lost Mode was turned off in the cloud. The target service must be reachable to apply the change."
+                                }.getOrElse { it.message ?: "Could not update Lost Mode." }
+                            }
                         }
                     },
                     onRequestAlarm = {
@@ -1369,6 +1371,7 @@ fun PhoneFinderApp() {
                         name = user.optString("name"),
                         email = user.optString("email"),
                         onLogout = {
+                            requireSecurityAuthentication("Confirm sign out") {
                             coroutineScope.launch {
                                 registeredDeviceId?.let { id ->
                                     runCatching { authRepository.setLostMode(id, false) }
@@ -1394,6 +1397,7 @@ fun PhoneFinderApp() {
                                 hasEnteredApp = false
                                 selectedTab = "Home"
                                 authMessage = "You have been signed out."
+                            }
                             }
                         },
                         onChangePassword = { current, new ->
@@ -1527,6 +1531,9 @@ fun PhoneFinderApp() {
 
                 SecurityCenterScreen(
                     isDark = isDark,
+                    onRequireAuthentication = { action ->
+                        requireSecurityAuthentication("Confirm security change", action)
+                    },
                     modifier = Modifier.padding(padding)
                 )
 
