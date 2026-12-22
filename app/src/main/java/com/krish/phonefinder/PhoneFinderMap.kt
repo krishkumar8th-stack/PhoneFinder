@@ -207,6 +207,9 @@ fun PhoneFinderMap(
     isTracking: Boolean,
     isDark: Boolean,
     isPreview: Boolean = false,
+    relayLatitude: Double? = null,
+    relayLongitude: Double? = null,
+    relayLastSeen: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -223,6 +226,7 @@ fun PhoneFinderMap(
 
     var localMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
+    var relayMarker by remember { mutableStateOf<Marker?>(null) }
     var combinedMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteCameraAdjusted by remember { mutableStateOf(false) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
@@ -232,6 +236,9 @@ fun PhoneFinderMap(
     }
     val remoteMarkerIcon = remember(context) {
         createPhoneMarkerIcon(context, AndroidColor.rgb(18, 184, 134))
+    }
+    val relayMarkerIcon = remember(context) {
+        createPhoneMarkerIcon(context, AndroidColor.rgb(245, 158, 11))
     }
     val combinedMarkerIcon = remember(context) {
         createCombinedPhoneMarkerIcon(context)
@@ -259,7 +266,8 @@ fun PhoneFinderMap(
 
     val hasPhoneLocation =
         (localLatitude != null && localLongitude != null) ||
-                (remoteLatitude != null && remoteLongitude != null)
+                (remoteLatitude != null && remoteLongitude != null) ||
+                (relayLatitude != null && relayLongitude != null)
 
     DisposableEffect(mapView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -344,6 +352,9 @@ fun PhoneFinderMap(
             localLongitude,
             remoteLatitude,
             remoteLongitude,
+            relayLatitude,
+            relayLongitude,
+            relayLastSeen,
             isTracking
         ) {
             val currentMap = map ?: return@LaunchedEffect
@@ -407,7 +418,7 @@ fun PhoneFinderMap(
                             MarkerOptions()
                                 .position(position)
                                 .title("Selected Phone")
-                                .snippet("Latest reported GPS location")
+                                .snippet("Selected phone's own reported GPS location")
                                 .icon(remoteMarkerIcon)
                         )
                     } else {
@@ -418,6 +429,30 @@ fun PhoneFinderMap(
                     remoteMarker = null
                     remoteCameraAdjusted = false
                 }
+            }
+
+            if (relayLatitude != null && relayLongitude != null) {
+                val relayPosition = LatLng(relayLatitude, relayLongitude)
+                val relaySnippet = if (relayLastSeen.isNullOrBlank()) {
+                    "Helper phone location · not the lost phone's GPS"
+                } else {
+                    "Helper phone location · $relayLastSeen · not the lost phone's GPS"
+                }
+                if (relayMarker == null) {
+                    relayMarker = currentMap.addMarker(
+                        MarkerOptions()
+                            .position(relayPosition)
+                            .title("Community Relay sighting")
+                            .snippet(relaySnippet)
+                            .icon(relayMarkerIcon)
+                    )
+                } else {
+                    relayMarker?.position = relayPosition
+                    relayMarker?.snippet = relaySnippet
+                }
+            } else {
+                relayMarker?.let { currentMap.removeMarker(it) }
+                relayMarker = null
             }
 
             currentMap.setOnMarkerClickListener { clickedMarker ->
@@ -435,6 +470,7 @@ fun PhoneFinderMap(
                 val target = when {
                     hasLocal -> LatLng(localLatitude!!, localLongitude!!)
                     hasRemote -> LatLng(remoteLatitude!!, remoteLongitude!!)
+                    relayLatitude != null && relayLongitude != null -> LatLng(relayLatitude, relayLongitude)
                     else -> null
                 }
 
