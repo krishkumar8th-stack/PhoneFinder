@@ -570,6 +570,15 @@ fun PhoneFinderApp() {
         selectedTab = if (selectedTab == "Security Center") "Settings" else "Home"
     }
 
+    LaunchedEffect(signedInUser) {
+        if (signedInUser != null) {
+            runCatching { authRepository.getRelayBeacons() }.onSuccess { response ->
+                context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
+                    .edit().putString("active_beacons", response.optJSONArray("beacons")?.toString() ?: "[]").apply()
+            }
+        }
+    }
+
     // Cloud GPS history is uploaded only while the user has explicitly enabled Lost Mode.
     // Fetch community sightings for the device selected by the owner.
     // The owner's currently signed-in phone may not be the lost device.
@@ -586,12 +595,6 @@ fun PhoneFinderApp() {
             remoteDeviceOnline = false
             remoteDeviceStatus = "Waiting for selected device heartbeat"
             remoteLastSeen = "No cloud GPS location received yet"
-            // Cache the owner's active device-token mapping while online so the selected
-            // device can still be identified if this phone later loses internet access.
-            runCatching { authRepository.getRelayBeacons() }.onSuccess { response ->
-                context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
-                    .edit().putString("active_beacons", response.optJSONArray("beacons")?.toString() ?: "[]").apply()
-            }
             while (true) {
                 val cloudResult = runCatching { authRepository.getRelaySightings(deviceId) }
                 if (cloudResult.isSuccess) {
