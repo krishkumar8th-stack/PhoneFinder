@@ -48,6 +48,8 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun getRelayOptIn(): JSONObject = api.getRelayOptIn(requireToken())
 
+    suspend fun getRelayBeacons(): JSONObject = api.getRelayBeacons(requireToken())
+
     suspend fun provisionRelayBeacon(deviceId: String): JSONObject = api.provisionRelayBeacon(requireToken(), deviceId)
 
     suspend fun uploadRelaySighting(
