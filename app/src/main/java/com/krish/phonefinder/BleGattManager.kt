@@ -36,9 +36,16 @@ class BleGattManager(context: Context) {
         private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 
+    @Volatile
     private var gattServer: BluetoothGattServer? = null
+
+    @Volatile
     private var clientGatt: BluetoothGatt? = null
+
+    @Volatile
     private var remoteCharacteristic: BluetoothGattCharacteristic? = null
+
+    @Volatile
     private var connectionTimeout: Runnable? = null
 
     @Volatile
