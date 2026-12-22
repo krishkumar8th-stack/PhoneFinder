@@ -168,7 +168,11 @@ class LocationForegroundService : Service() {
                 }
                 type
             } else 0
-            startForeground(NOTIFICATION_ID, createNotification(false), foregroundType)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, createNotification(false), foregroundType)
+            } else {
+                startForeground(NOTIFICATION_ID, createNotification(false))
+            }
             isForegroundStarted = true
             trackingPreferences().edit()
                 .putBoolean(KEY_RECOVERY_ARMED, true)
