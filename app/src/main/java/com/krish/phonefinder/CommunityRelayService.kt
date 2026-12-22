@@ -6,7 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -33,11 +36,29 @@ class CommunityRelayService : Service() {
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val lastUpload = ConcurrentHashMap<String, Long>()
 
+    private var bluetoothReceiverRegistered = false
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_OFF -> scanner.stopScanning()
+                BluetoothAdapter.STATE_ON -> startRelayScanning()
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         auth = AuthRepository(this)
         scanner = BleScanner(this)
         createChannel()
+        ContextCompat.registerReceiver(
+            this,
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        bluetoothReceiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -57,17 +78,28 @@ class CommunityRelayService : Service() {
                 } else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
                 startForeground(NOTIFICATION_ID, notification, serviceTypes)
             } else startForeground(NOTIFICATION_ID, notification)
-            scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
-            if (!scanner.isCurrentlyScanning()) scanner.startScanning(
-                onDeviceFound = { _, _ -> },
-                onError = { message -> Log.w(TAG, "Relay scan: $message") },
-                relayOnly = true
-            )
+            startRelayScanning()
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start relay service", error)
             stopRelay()
         }
         return START_STICKY
+    }
+
+    private fun startRelayScanning() {
+        if (!hasRequiredPermissions()) {
+            Log.w(TAG, "Relay permissions are no longer available")
+            stopRelay()
+            return
+        }
+        scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
+        if (!scanner.isCurrentlyScanning()) {
+            scanner.startScanning(
+                onDeviceFound = { _, _ -> },
+                onError = { message -> Log.w(TAG, "Relay scan: $message") },
+                relayOnly = true
+            )
+        }
     }
 
     private fun handleBeacon(token: String, rssi: Int) {
@@ -170,6 +202,12 @@ class CommunityRelayService : Service() {
     }
 
     override fun onDestroy() {
+        if (bluetoothReceiverRegistered) {
+            runCatching { unregisterReceiver(bluetoothStateReceiver) }
+            bluetoothReceiverRegistered = false
+        }
+        scanner.onRelayBeaconFound = null
+        scanner.onStatusChanged = null
         runCatching { scanner.stopScanning() }
         scope.cancel()
         super.onDestroy()
