@@ -28,12 +28,29 @@ router.post("/", async (req, res, next) => {
         latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
       return res.status(400).json({ message: "Valid device and GPS coordinates are required." });
     }
+
+    const source = req.body.source ?? "manual";
+    if (source !== "lost_mode" && source !== "manual") {
+      return res.status(400).json({ message: "Invalid location source." });
+    }
+
+    const recordedAt = req.body.recordedAt == null
+      ? new Date()
+      : new Date(req.body.recordedAt);
+    const now = Date.now();
+    if (
+      !Number.isFinite(recordedAt.getTime()) ||
+      recordedAt.getTime() > now + 5 * 60 * 1000 ||
+      recordedAt.getTime() < now - 30 * 24 * 60 * 60 * 1000
+    ) {
+      return res.status(400).json({ message: "Location timestamp is invalid or outside the accepted window." });
+    }
+
     const device = await Device.findOne({ _id: deviceId, ownerId: req.user._id });
     if (!device) return res.status(404).json({ message: "Registered device not found." });
     const location = await Location.create({
       ownerId: req.user._id, deviceId: device._id, latitude, longitude,
-      source: req.body.source === "lost_mode" ? "lost_mode" : "manual",
-      recordedAt: req.body.recordedAt ? new Date(req.body.recordedAt) : new Date()
+      source, recordedAt
     });
     await Device.updateOne({ _id: device._id, ownerId: req.user._id }, { $set: { lastSeen: new Date() } });
     res.status(201).json({ location });
