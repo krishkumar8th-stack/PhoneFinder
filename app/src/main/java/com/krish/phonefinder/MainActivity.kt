@@ -12,6 +12,8 @@ import android.os.Bundle
 import android.os.BatteryManager
 
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
@@ -384,6 +386,25 @@ fun PhoneFinderApp() {
     var securityGateTitle by remember { mutableStateOf("Unlock Phone Finder") }
     var pendingSecurityAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showSecuritySetup by remember { mutableStateOf(false) }
+
+    // Re-lock the app when its activity leaves the foreground. This covers
+    // returning from Recents without relying on the process being killed.
+    DisposableEffect(context, hasEnteredApp) {
+        val activity = context as? FragmentActivity
+        val observer = object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) {
+                if (hasEnteredApp &&
+                    (localSecurityAuth.pinEnabled || localSecurityAuth.fingerprintEnabled)
+                ) {
+                    securityGateTitle = "Unlock Phone Finder"
+                    pendingSecurityAction = null
+                    securityGateVisible = true
+                }
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
 
     LaunchedEffect(sessionChecked, hasEnteredApp) {
         if (sessionChecked && hasEnteredApp) {
