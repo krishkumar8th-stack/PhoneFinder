@@ -1283,6 +1283,18 @@ fun PhoneFinderApp() {
                     onOpenHistory = { selectedTab = "History" },
                     onOpenAccount = { authMessage = null; selectedTab = "Account" },
                     onOpenRelay = { selectedTab = "Relay"; relayMessage = null },
+                    onOpenSecurityCenter = { selectedTab = "Security Center" },
+                    modifier = Modifier.padding(padding)
+                )
+
+            }
+
+            // SECURITY CENTER
+
+            else if (selectedTab == "Security Center") {
+
+                SecurityCenterScreen(
+                    isDark = isDark,
                     modifier = Modifier.padding(padding)
                 )
 
