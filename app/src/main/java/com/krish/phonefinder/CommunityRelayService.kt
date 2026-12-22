@@ -97,7 +97,12 @@ class CommunityRelayService : Service() {
                     scope.launch {
                         try {
                             auth.uploadRelaySighting(
-                                token, location.latitude, location.longitude, location.accuracy, rssi
+                                token,
+                                location.latitude,
+                                location.longitude,
+                                location.accuracy,
+                                rssi,
+                                location.time.takeIf { it > 0L } ?: System.currentTimeMillis()
                             )
                             lastUpload[token] = System.currentTimeMillis()
                         } catch (error: Exception) {
