@@ -126,6 +126,7 @@ fun PhoneFinderApp() {
     var selectedCloudDeviceId by remember { mutableStateOf<String?>(null) }
     var showCloudDeviceMenu by remember { mutableStateOf(false) }
     var remoteLostModeActive by remember { mutableStateOf(false) }
+    var remoteDeviceLostModeActive by remember { mutableStateOf(false) }
     var remoteDeviceStatus by remember { mutableStateOf("Waiting for device status") }
     var remoteLastSeen by remember { mutableStateOf("No cloud heartbeat received yet") }
 
@@ -349,8 +350,10 @@ fun PhoneFinderApp() {
                         val location = selected.opt("locationEnabled")
                         val internet = selected.opt("internetConnected")
                         val battery = selected.opt("batteryLevel")
-                        remoteDeviceStatus = "Bluetooth: ${if (bluetooth == JSONObject.NULL) "Unknown" else if (bluetooth == true) "ON" else "OFF"} · Location: ${if (location == JSONObject.NULL) "Unknown" else if (location == true) "ON" else "OFF"} · Internet: ${if (internet == JSONObject.NULL) "Unknown" else if (internet == true) "Connected" else "Disconnected"} · Battery: ${if (battery == JSONObject.NULL) "Unknown" else "$battery%"}"
-                        val seen = selected.optString("lastSeen")
+                        remoteDeviceLostModeActive = selected.optBoolean("lostModeActive", false)
+                        val recoveryReady = selected.optBoolean("recoveryReady", false)
+                        remoteDeviceStatus = "Recovery Ready: ${if (recoveryReady) "Armed" else "Off"} · Device Lost Mode: ${if (remoteDeviceLostModeActive) "Active" else "Inactive"} · Bluetooth: ${if (selected.isNull("bluetoothEnabled")) "Unknown" else if (bluetooth == true) "ON" else "OFF"} · Location: ${if (selected.isNull("locationEnabled")) "Unknown" else if (location == true) "ON" else "OFF"} · Internet: ${if (selected.isNull("internetConnected")) "Unknown" else if (internet == true) "Connected" else "Disconnected"} · Battery: ${if (selected.isNull("batteryLevel")) "Unknown" else "$battery%"}"
+                        val seen = selected.optString("statusUpdatedAt")
                         if (seen.isNotBlank() && seen != "null" && remoteLastSeen.startsWith("No cloud")) {
                             remoteLastSeen = "Last heartbeat: $seen"
                         }
@@ -1196,7 +1199,7 @@ fun PhoneFinderApp() {
                     selectedCloudDeviceId = selectedCloudDeviceId ?: registeredDeviceId,
                     onSelectCloudDevice = { selectedCloudDeviceId = it },
                     isRemoteTarget = (selectedCloudDeviceId ?: registeredDeviceId) != registeredDeviceId,
-                    isLostModeActive = remoteLostModeActive,
+                    isLostModeActive = remoteDeviceLostModeActive,
                     onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
