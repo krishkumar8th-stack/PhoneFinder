@@ -57,8 +57,15 @@ class CommunityRelayService : Service() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
-                BluetoothAdapter.STATE_OFF -> scanner.stopScanning()
-                BluetoothAdapter.STATE_ON -> startRelayScanning()
+                BluetoothAdapter.STATE_OFF -> {
+                    scanner.stopScanning()
+                    peerAdvertiser.stopAdvertising()
+                    gatt.cleanup()
+                }
+                BluetoothAdapter.STATE_ON -> {
+                    startRelayTransport()
+                    startRelayScanning()
+                }
             }
         }
     }
@@ -109,7 +116,11 @@ class CommunityRelayService : Service() {
     private fun startRelayTransport() {
         if (!hasRequiredPermissions()) return
         gatt.onStatusChanged = { status ->
+            if (status.contains("CONNECTION FAILED") || status.contains("DISCONNECTED") || status.contains("TIMED OUT")) {
+                connectingPeer = null
+            }
             if (status == "GATT READY: DATA EXCHANGE AVAILABLE" || status == "GATT SERVER PEER SUBSCRIBED") {
+                connectingPeer = null
                 scope.launch { sendRecentSightingsToPeer() }
             }
         }
@@ -195,7 +206,12 @@ class CommunityRelayService : Service() {
         val duplicate = relayQueue.hasObservation(
             packet.beaconToken, packet.seenAt, packet.latitude, packet.longitude
         )
-        if (duplicate) return
+        if (duplicate) {
+            relayQueue.updateHopCount(
+                packet.beaconToken, packet.seenAt, packet.latitude, packet.longitude, packet.hopCount
+            )
+            return
+        }
         val inserted = relayQueue.insert(
             RelayPendingSighting(
                 beaconToken = packet.beaconToken,
@@ -212,6 +228,7 @@ class CommunityRelayService : Service() {
             Log.i(TAG, "Offline relay sighting received and stored")
             // Cloud upload remains best-effort; BLE storage/forwarding did not need internet.
             uploadPendingSightings()
+            sendRecentSightingsToPeer()
         }
     }
 
@@ -254,6 +271,7 @@ class CommunityRelayService : Service() {
                             relayQueue.keepNewestHundred()
                             lastUpload[token] = System.currentTimeMillis()
                             uploadPendingSightings()
+                            sendRecentSightingsToPeer()
                         } catch (error: Exception) {
                             lastUpload.remove(token, now)
                             Log.w(TAG, "Could not save relay sighting for upload")
