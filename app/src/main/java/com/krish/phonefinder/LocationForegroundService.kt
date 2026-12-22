@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.location.LocationManager
 import android.os.BatteryManager
+import android.os.SystemClock
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -59,29 +60,52 @@ class LocationForegroundService : Service() {
     private val locationCallback = object : LocationCallback() {
 
         override fun onLocationResult(result: LocationResult) {
-
             for (location in result.locations) {
+                val capturedAt = location.time
+                if (capturedAt <= 0L ||
+                    !location.latitude.isFinite() ||
+                    !location.longitude.isFinite() ||
+                    location.latitude !in -90.0..90.0 ||
+                    location.longitude !in -180.0..180.0
+                ) {
+                    Log.w(TAG, "Discarding invalid location sample")
+                    continue
+                }
+
+                val wallNow = System.currentTimeMillis()
+                val elapsedAgeNanos = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+                val timestampWithinServerWindow =
+                    capturedAt <= wallNow + 5 * 60_000L &&
+                    capturedAt >= wallNow - 30L * 24 * 60 * 60 * 1000
+                val freshForCloud =
+                    elapsedAgeNanos in 0..MAX_CLOUD_LOCATION_AGE_NANOS &&
+                    timestampWithinServerWindow
 
                 serviceScope.launch {
                     try {
-                        val database =
-                            LocationDatabase.getDatabase(applicationContext)
-
+                        val database = LocationDatabase.getDatabase(applicationContext)
                         database.locationDao().insertLocation(
                             LocationEntity(
                                 latitude = location.latitude,
-                                longitude = location.longitude
+                                longitude = location.longitude,
+                                timestamp = capturedAt
                             )
                         )
 
-                        // Never write precise user coordinates to Logcat.
+                        // Keep the capture timestamp; never relabel an old cached fix as current.
                         val deviceId = trackingPreferences().getString(KEY_REGISTERED_DEVICE_ID, null)
                         val now = System.currentTimeMillis()
                         val lastUpload = trackingPreferences().getLong(KEY_LAST_CLOUD_LOCATION_UPLOAD, 0L)
-                        if (deviceId != null && now - lastUpload >= CLOUD_LOCATION_UPLOAD_INTERVAL_MS) {
+                        if (deviceId != null && freshForCloud &&
+                            now - lastUpload >= CLOUD_LOCATION_UPLOAD_INTERVAL_MS
+                        ) {
                             runCatching {
                                 AuthRepository(applicationContext).uploadLocation(
-                                    deviceId, location.latitude, location.longitude, "lost_mode"
+                                    deviceId,
+                                    location.latitude,
+                                    location.longitude,
+                                    "lost_mode",
+                                    capturedAt
                                 )
                             }.onSuccess {
                                 trackingPreferences().edit().putLong(KEY_LAST_CLOUD_LOCATION_UPLOAD, now).apply()
@@ -90,7 +114,6 @@ class LocationForegroundService : Service() {
                             }
                         }
                         Log.d(TAG, "Location sample saved locally")
-
                     } catch (e: Exception) {
                         Log.e(TAG, "Database save failed", e)
                     }
@@ -445,6 +468,7 @@ class LocationForegroundService : Service() {
         private const val KEY_LAST_CLOUD_LOCATION_UPLOAD = "last_cloud_location_upload"
         private const val KEY_LAST_STATUS_REPORT = "last_device_status_report"
         private const val CLOUD_LOCATION_UPLOAD_INTERVAL_MS = 30_000L
+        private const val MAX_CLOUD_LOCATION_AGE_NANOS = 120_000_000_000L
         private const val DEVICE_STATUS_INTERVAL_MS = 60_000L
 
         private const val TAG = "PhoneFinder"
