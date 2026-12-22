@@ -980,7 +980,7 @@ fun PhoneFinderApp() {
 
     PhoneFinderTheme(darkTheme = isDark) {
 
-        if (securityGateVisible && hasEnteredApp) {
+        if (securityGateVisible) {
             SecurityUnlockScreen(
                 title = securityGateTitle,
                 security = localSecurityAuth,
