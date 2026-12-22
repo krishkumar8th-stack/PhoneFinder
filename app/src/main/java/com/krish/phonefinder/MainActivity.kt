@@ -256,7 +256,7 @@ private fun SecuritySetupDialog(
         title = { Text("Secure Phone Finder") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Set an app PIN or enable this phone's fingerprint. You can skip and set it up later.")
+                Text("Set an app PIN or enable this phone's biometric authentication. You can skip and set it up later.")
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { value ->
