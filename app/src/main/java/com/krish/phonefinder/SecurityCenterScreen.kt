@@ -321,7 +321,7 @@ fun SecurityCenterScreen(
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Fingerprint", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(if (fingerprintEnabled) "This phone's fingerprint is ON" else "This phone's fingerprint is OFF", color = muted, fontSize = 11.sp)
+                        Text(if (fingerprintEnabled) "This phone's biometric is ON" else "This phone's biometric is OFF", color = muted, fontSize = 11.sp)
                     }
                     Switch(checked = fingerprintEnabled, onCheckedChange = { enabled ->
                         if (enabled) startFingerprintEnrollment()
