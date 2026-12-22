@@ -18,6 +18,10 @@ on:
       - "gradle.properties"
       - ".github/workflows/android-build.yml"
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   debug-build:
     runs-on: ubuntu-latest
@@ -30,3 +34,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble debug APK
         run: bash ./gradlew :app:assembleDebug
+      - name: Run Android unit tests
+        run: bash ./gradlew :app:testDebugUnitTest
