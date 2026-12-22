@@ -62,6 +62,7 @@ import com.krish.phonefinder.auth.AuthRepository
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
@@ -585,36 +586,67 @@ fun PhoneFinderApp() {
             remoteDeviceOnline = false
             remoteDeviceStatus = "Waiting for selected device heartbeat"
             remoteLastSeen = "No cloud GPS location received yet"
+            // Cache the owner's active device-token mapping while online so the selected
+            // device can still be identified if this phone later loses internet access.
+            runCatching { authRepository.getRelayBeacons() }.onSuccess { response ->
+                context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
+                    .edit().putString("active_beacons", response.optJSONArray("beacons")?.toString() ?: "[]").apply()
+            }
             while (true) {
-                runCatching { authRepository.getRelaySightings(deviceId) }
-                    .onSuccess { response ->
-                        val latest = response.optJSONArray("sightings")?.optJSONObject(0)
-                        if (latest == null) {
+                val cloudResult = runCatching { authRepository.getRelaySightings(deviceId) }
+                if (cloudResult.isSuccess) {
+                    val response = cloudResult.getOrThrow()
+                    val latest = response.optJSONArray("sightings")?.optJSONObject(0)
+                    if (latest == null) {
+                        relayLatitude = null
+                        relayLongitude = null
+                        relayLastSeen = "No Community Relay sighting yet"
+                    } else {
+                        val lat = latest.optDouble("latitude", Double.NaN)
+                        val lon = latest.optDouble("longitude", Double.NaN)
+                        val timestamp = runCatching {
+                            java.time.Instant.parse(latest.optString("seenAt")).toEpochMilli()
+                        }.getOrNull()
+                        if (lat.isFinite() && lon.isFinite() &&
+                            lat in -90.0..90.0 && lon in -180.0..180.0 &&
+                            timestamp != null
+                        ) {
+                            relayLatitude = lat
+                            relayLongitude = lon
+                            relayLastSeen = java.text.DateFormat.getDateTimeInstance()
+                                .format(java.util.Date(timestamp))
+                        } else {
                             relayLatitude = null
                             relayLongitude = null
-                            relayLastSeen = "No Community Relay sighting yet"
-                        } else {
-                            val lat = latest.optDouble("latitude", Double.NaN)
-                            val lon = latest.optDouble("longitude", Double.NaN)
-                            val timestamp = runCatching {
-                                java.time.Instant.parse(latest.optString("seenAt")).toEpochMilli()
-                            }.getOrNull()
-                            if (lat.isFinite() && lon.isFinite() &&
-                                lat in -90.0..90.0 && lon in -180.0..180.0 &&
-                                timestamp != null
-                            ) {
-                                relayLatitude = lat
-                                relayLongitude = lon
-                                relayLastSeen = java.text.DateFormat.getDateTimeInstance()
-                                    .format(java.util.Date(timestamp))
-                            } else {
-                                relayLatitude = null
-                                relayLongitude = null
-                                relayLastSeen = "Community Relay returned an invalid sighting"
-                            }
+                            relayLastSeen = "Community Relay returned an invalid sighting"
                         }
                     }
-                    .onFailure { android.util.Log.w("PhoneFinder", "Relay sighting refresh failed", it) }
+                } else {
+                    val cached = context.getSharedPreferences("phone_finder_relay_tokens", Context.MODE_PRIVATE)
+                        .getString("active_beacons", "[]").orEmpty()
+                    val token = runCatching {
+                        val beacons = org.json.JSONArray(cached)
+                        (0 until beacons.length()).firstNotNullOfOrNull { index ->
+                            beacons.optJSONObject(index)?.takeIf { it.optString("deviceId") == deviceId }
+                                ?.optString("beaconToken")?.takeIf { it.matches(Regex("[a-fA-F0-9]{24}")) }
+                        }
+                    }.getOrNull()
+                    val local = token?.let {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                LocationDatabase.getDatabase(context).relayPendingSightingDao().getLatestForToken(it)
+                            }
+                        }.getOrNull()
+                    }
+                    if (local != null) {
+                        relayLatitude = local.latitude
+                        relayLongitude = local.longitude
+                        relayLastSeen = java.text.DateFormat.getDateTimeInstance()
+                            .format(java.util.Date(local.seenAt)) + " (offline Bluetooth relay)"
+                    } else {
+                        android.util.Log.w("PhoneFinder", "No cached offline relay sighting for selected device", cloudResult.exceptionOrNull())
+                    }
+                }
                 delay(30_000L)
             }
         }
