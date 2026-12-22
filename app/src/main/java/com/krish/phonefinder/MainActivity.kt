@@ -125,6 +125,9 @@ fun PhoneFinderApp() {
     var cloudDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var selectedCloudDeviceId by remember { mutableStateOf<String?>(null) }
     var showCloudDeviceMenu by remember { mutableStateOf(false) }
+    var remoteLostModeActive by remember { mutableStateOf(false) }
+    var remoteDeviceStatus by remember { mutableStateOf("Waiting for device status") }
+    var remoteLastSeen by remember { mutableStateOf("No cloud heartbeat received yet") }
 
     suspend fun registerAndSyncCloudData() {
         try {
@@ -310,6 +313,52 @@ fun PhoneFinderApp() {
                     }
                     .onFailure { android.util.Log.w("PhoneFinder", "Relay sighting refresh failed", it) }
                 delay(30_000L)
+            }
+        }
+    }
+
+    // Refresh the selected phone's own cloud GPS history and reported status.
+    LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, signedInUser) {
+        val deviceId = selectedCloudDeviceId ?: registeredDeviceId
+        if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
+            while (true) {
+                runCatching {
+                    val locationsResponse = authRepository.getLocations(deviceId)
+                    val locations = locationsResponse.optJSONArray("locations")
+                    val latest = locations?.optJSONObject(0)
+                    if (latest != null) {
+                        val lat = latest.optDouble("latitude", Double.NaN)
+                        val lon = latest.optDouble("longitude", Double.NaN)
+                        if (lat.isFinite() && lon.isFinite()) {
+                            remoteLatitude = lat
+                            remoteLongitude = lon
+                            val timestamp = runCatching {
+                                java.time.Instant.parse(latest.optString("recordedAt")).toEpochMilli()
+                            }.getOrDefault(System.currentTimeMillis())
+                            remoteLastSeen = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
+                        }
+                    }
+                    val mode = authRepository.getLostMode(deviceId)
+                    remoteLostModeActive = mode.optBoolean("isActive", false)
+                    val deviceList = authRepository.getDevices().optJSONArray("devices")
+                    val selected = (0 until (deviceList?.length() ?: 0))
+                        .mapNotNull { deviceList?.optJSONObject(it) }
+                        .firstOrNull { it.optString("_id") == deviceId }
+                    if (selected != null) {
+                        val bluetooth = selected.opt("bluetoothEnabled")
+                        val location = selected.opt("locationEnabled")
+                        val internet = selected.opt("internetConnected")
+                        val battery = selected.opt("batteryLevel")
+                        remoteDeviceStatus = "Bluetooth: ${if (bluetooth == JSONObject.NULL) "Unknown" else if (bluetooth == true) "ON" else "OFF"} · Location: ${if (location == JSONObject.NULL) "Unknown" else if (location == true) "ON" else "OFF"} · Internet: ${if (internet == JSONObject.NULL) "Unknown" else if (internet == true) "Connected" else "Disconnected"} · Battery: ${if (battery == JSONObject.NULL) "Unknown" else "$battery%"}"
+                        val seen = selected.optString("lastSeen")
+                        if (seen.isNotBlank() && seen != "null" && remoteLastSeen.startsWith("No cloud")) {
+                            remoteLastSeen = "Last heartbeat: $seen"
+                        }
+                    }
+                }.onFailure {
+                    android.util.Log.w("PhoneFinder", "Remote recovery refresh failed: ${it.message}")
+                }
+                delay(15_000L)
             }
         }
     }
@@ -1106,12 +1155,32 @@ fun PhoneFinderApp() {
 
                 LostPhoneScreen(
                     isDark = isDark,
-                    isTracking = isTracking,
-                    locationText = locationText,
-                    latitude = latitude,
-                    longitude = longitude,
-                    onStartTracking = { startTracking() },
-                    onStopTracking = { stopTracking() },
+                    isTracking = if ((selectedCloudDeviceId ?: registeredDeviceId) == registeredDeviceId) isTracking else remoteLostModeActive,
+                    locationText = if ((selectedCloudDeviceId ?: registeredDeviceId) == registeredDeviceId) locationText else if (remoteLatitude != null) "Latest cloud GPS location received" else "Waiting for the selected phone's first cloud location",
+                    latitude = if ((selectedCloudDeviceId ?: registeredDeviceId) == registeredDeviceId) latitude else remoteLatitude?.toString(),
+                    longitude = if ((selectedCloudDeviceId ?: registeredDeviceId) == registeredDeviceId) longitude else remoteLongitude?.toString(),
+                    onStartTracking = {
+                        val targetId = selectedCloudDeviceId ?: registeredDeviceId
+                        if (targetId == registeredDeviceId) startTracking()
+                        else coroutineScope.launch {
+                            remoteAlarmMessage = runCatching {
+                                authRepository.setLostMode(targetId ?: throw IllegalStateException("Select a registered device."), true)
+                                remoteLostModeActive = true
+                                "Lost Mode request saved. The target phone must already have Recovery Ready running to receive it."
+                            }.getOrElse { it.message ?: "Could not send Lost Mode request." }
+                        }
+                    },
+                    onStopTracking = {
+                        val targetId = selectedCloudDeviceId ?: registeredDeviceId
+                        if (targetId == registeredDeviceId) stopTracking()
+                        else coroutineScope.launch {
+                            remoteAlarmMessage = runCatching {
+                                authRepository.setLostMode(targetId ?: throw IllegalStateException("Select a registered device."), false)
+                                remoteLostModeActive = false
+                                "Lost Mode was turned off in the cloud. The target service must be reachable to apply the change."
+                            }.getOrElse { it.message ?: "Could not update Lost Mode." }
+                        }
+                    },
                     onRequestAlarm = {
                         val deviceId = selectedCloudDeviceId ?: registeredDeviceId
                         if (deviceId == null) remoteAlarmMessage = "Register this phone and sign in first."
@@ -1123,6 +1192,13 @@ fun PhoneFinderApp() {
                         }
                     },
                     alarmMessage = remoteAlarmMessage,
+                    remoteDeviceName = cloudDevices.firstOrNull { it.first == (selectedCloudDeviceId ?: registeredDeviceId) }?.second ?: "This phone",
+                    remoteDeviceStatus = remoteDeviceStatus,
+                    remoteLastSeen = remoteLastSeen,
+                    cloudDevices = cloudDevices,
+                    selectedCloudDeviceId = selectedCloudDeviceId ?: registeredDeviceId,
+                    onSelectCloudDevice = { selectedCloudDeviceId = it },
+                    isRemoteTarget = (selectedCloudDeviceId ?: registeredDeviceId) != registeredDeviceId,
                     onOpenMap = { if (isGuest) selectedTab = "Account" else selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
