@@ -16,6 +16,7 @@ data class RelayPendingSighting(
     val accuracyMeters: Float?,
     val rssi: Int,
     val seenAt: Long,
+    val hopCount: Int = 0,
     val attemptCount: Int = 0,
     val nextAttemptAt: Long = System.currentTimeMillis(),
     val queuedAt: Long = System.currentTimeMillis()
