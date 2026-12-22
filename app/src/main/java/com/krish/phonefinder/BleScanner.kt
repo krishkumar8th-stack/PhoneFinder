@@ -26,6 +26,7 @@ class BleScanner(context: Context) {
         "7a1f0001-8b2c-4d3e-9f10-123456789abc"
     )
 
+    @Volatile
     private var scanCallback: ScanCallback? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
