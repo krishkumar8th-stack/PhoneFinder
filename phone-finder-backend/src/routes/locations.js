@@ -9,7 +9,13 @@ router.use(requireAuth);
 router.get("/", async (req, res, next) => {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
-    const locations = await Location.find({ ownerId: req.user._id })
+    const filter = { ownerId: req.user._id };
+    if (req.query.deviceId) {
+      const device = await Device.findOne({ _id: req.query.deviceId, ownerId: req.user._id }).select("_id");
+      if (!device) return res.status(404).json({ message: "Registered device not found." });
+      filter.deviceId = device._id;
+    }
+    const locations = await Location.find(filter)
       .sort({ recordedAt: -1 }).limit(limit).lean();
     res.json({ locations });
   } catch (error) { next(error); }
