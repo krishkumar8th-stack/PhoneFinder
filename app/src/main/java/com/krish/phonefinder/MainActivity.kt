@@ -104,17 +104,17 @@ private fun SecurityUnlockScreen(
 
     fun verifyFingerprint() {
         if (!security.fingerprintEnabled) {
-            error = "Fingerprint protection is not enabled."
+            error = "Biometric protection is not enabled."
             return
         }
         if (activity == null) {
-            error = "Fingerprint verification is unavailable here."
+            error = "Biometric verification is unavailable here."
             return
         }
         val state = BiometricManager.from(context)
             .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         if (state != BiometricManager.BIOMETRIC_SUCCESS) {
-            error = "Fingerprint is currently unavailable. Use your PIN if enabled."
+            error = "Biometric authentication is currently unavailable. Use your PIN if enabled."
             return
         }
         val prompt = BiometricPrompt(
@@ -128,14 +128,14 @@ private fun SecurityUnlockScreen(
                     error = errString.toString()
                 }
                 override fun onAuthenticationFailed() {
-                    error = "Fingerprint not recognized. Try again or use your PIN."
+                    error = "Biometric not recognized. Try again or use your PIN."
                 }
             }
         )
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Verify fingerprint")
-                .setSubtitle("Use a fingerprint enrolled on this phone")
+                .setTitle("Verify biometric")
+                .setSubtitle("Use an enrolled strong biometric on this phone")
                 .setNegativeButtonText("Cancel")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
@@ -166,15 +166,23 @@ private fun SecurityUnlockScreen(
                     )
                     Button(
                         onClick = {
-                            if (security.verifyPin(pin)) onSuccess()
-                            else error = "Incorrect PIN. Please try again."
+                            if (security.verifyPin(pin)) {
+                                onSuccess()
+                            } else {
+                                val remainingMs = security.pinLockoutRemainingMs()
+                                error = if (remainingMs > 0L) {
+                                    "Too many incorrect attempts. Try again in ${(remainingMs + 999L) / 1000L} seconds."
+                                } else {
+                                    "Incorrect PIN. Please try again."
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Unlock with PIN") }
                 }
                 if (security.fingerprintEnabled) {
                     OutlinedButton(onClick = { verifyFingerprint() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Use this phone's fingerprint")
+                        Text("Use this phone's biometric")
                     }
                 }
                 if (error != null) Text(error!!, color = Color(0xFFE05252), fontSize = 12.sp)
@@ -209,10 +217,10 @@ private fun SecuritySetupDialog(
         if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
             error = when (availability) {
                 BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
-                    "Add a fingerprint in Android Settings first."
+                    "Enroll a biometric in Android Settings first."
                 BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
-                    "This phone has no supported fingerprint sensor."
-                else -> "Fingerprint is currently unavailable."
+                    "This phone has no supported biometric hardware."
+                else -> "Biometric authentication is currently unavailable."
             }
             return
         }
@@ -235,8 +243,8 @@ private fun SecuritySetupDialog(
         )
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Enable Phone Finder fingerprint")
-                .setSubtitle("Verify a fingerprint enrolled on this phone")
+                .setTitle("Enable Phone Finder biometric")
+                .setSubtitle("Verify a biometric enrolled on this phone")
                 .setNegativeButtonText("Cancel")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
@@ -271,7 +279,7 @@ private fun SecuritySetupDialog(
                     onClick = { enableFingerprint() },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (fingerprintEnabled) "Fingerprint enabled" else "Enable fingerprint")
+                    Text(if (fingerprintEnabled) "Biometric enabled" else "Enable biometric")
                 }
                 if (error != null) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
@@ -284,8 +292,9 @@ private fun SecuritySetupDialog(
                     pin.length != 6 -> error = "Enter a 6-digit PIN."
                     pin != confirmPin -> error = "PINs do not match."
                     else -> {
-                        security.setPin(pin)
-                        onDismiss()
+                        runCatching { security.setPin(pin) }
+                            .onSuccess { onDismiss() }
+                            .onFailure { error = it.message ?: "Could not securely save the PIN." }
                     }
                 }
             }) { Text("Save PIN") }
