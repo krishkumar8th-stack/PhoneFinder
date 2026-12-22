@@ -145,6 +145,7 @@ class BleGattManager(context: Context) {
         cancelConnectionTimeout()
         val timeout = Runnable {
             if (clientGatt === gatt && !notificationsEnabled) {
+                connectionTimeout = null
                 clientGatt = null
                 isClientConnected = false
                 remoteCharacteristic = null
@@ -330,7 +331,7 @@ class BleGattManager(context: Context) {
             status: Int,
             newState: Int
         ) {
-            if (clientGatt != null && clientGatt !== gatt) {
+            if (clientGatt !== gatt) {
                 runCatching { gatt.close() }
                 return
             }
@@ -701,13 +702,8 @@ class BleGattManager(context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun writeData(data: ByteArray): Boolean {
-        if (!isClientConnected || clientGatt == null) {
+        if (clientGatt == null) {
             updateStatus("PHONE NOT CONNECTED")
-            return false
-        }
-
-        if (remoteCharacteristic == null) {
-            updateStatus("WAITING FOR GATT SERVICE DISCOVERY")
             return false
         }
 
