@@ -67,6 +67,7 @@ private data class ConnectionStatus(
 @Composable
 fun SecurityCenterScreen(
     isDark: Boolean,
+    onRequireAuthentication: (() -> Unit) -> Unit = { action -> action() },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -311,7 +312,10 @@ fun SecurityCenterScreen(
                     }
                     Switch(checked = pinEnabled, onCheckedChange = { enabled ->
                         if (enabled) { pinEntry = ""; pinConfirm = ""; pinError = null; showPinDialog = true }
-                        else { localSecurity.setPinEnabled(false); pinEnabled = false }
+                        else onRequireAuthentication {
+                            localSecurity.setPinEnabled(false)
+                            pinEnabled = false
+                        }
                     })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -321,7 +325,10 @@ fun SecurityCenterScreen(
                     }
                     Switch(checked = fingerprintEnabled, onCheckedChange = { enabled ->
                         if (enabled) startFingerprintEnrollment()
-                        else { localSecurity.setFingerprintEnabled(false); fingerprintEnabled = false }
+                        else onRequireAuthentication {
+                            localSecurity.setFingerprintEnabled(false)
+                            fingerprintEnabled = false
+                        }
                     })
                 }
                 if (securityMessage != null) Text(securityMessage!!, color = warning, fontSize = 11.sp)
