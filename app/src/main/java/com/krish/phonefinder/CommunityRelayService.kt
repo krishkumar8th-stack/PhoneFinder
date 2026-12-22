@@ -21,11 +21,18 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.krish.phonefinder.auth.AuthRepository
+import com.krish.phonefinder.data.LocationDatabase
+import com.krish.phonefinder.data.RelayPendingSighting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.math.min
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -35,6 +42,9 @@ class CommunityRelayService : Service() {
     private lateinit var auth: AuthRepository
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val lastUpload = ConcurrentHashMap<String, Long>()
+    private val relayQueue by lazy { LocationDatabase.getDatabase(this).relayPendingSightingDao() }
+    private val uploadMutex = Mutex()
+    @Volatile private var retryLoopStarted = false
 
     private var bluetoothReceiverRegistered = false
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
@@ -79,6 +89,7 @@ class CommunityRelayService : Service() {
                 startForeground(NOTIFICATION_ID, notification, serviceTypes)
             } else startForeground(NOTIFICATION_ID, notification)
             startRelayScanning()
+            startPendingUploadLoop()
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start relay service", error)
             stopRelay()
@@ -128,18 +139,22 @@ class CommunityRelayService : Service() {
                     }
                     scope.launch {
                         try {
-                            auth.uploadRelaySighting(
-                                token,
-                                location.latitude,
-                                location.longitude,
-                                location.accuracy,
-                                rssi,
-                                location.time.takeIf { it > 0L } ?: System.currentTimeMillis()
+                            relayQueue.insert(
+                                RelayPendingSighting(
+                                    beaconToken = token,
+                                    latitude = location.latitude,
+                                    longitude = location.longitude,
+                                    accuracyMeters = location.accuracy,
+                                    rssi = rssi,
+                                    seenAt = location.time.takeIf { it > 0L } ?: System.currentTimeMillis()
+                                )
                             )
+                            relayQueue.keepNewestHundred()
                             lastUpload[token] = System.currentTimeMillis()
+                            uploadPendingSightings()
                         } catch (error: Exception) {
                             lastUpload.remove(token, now)
-                            Log.w(TAG, "Relay sighting upload failed: ${error.message}")
+                            Log.w(TAG, "Could not save relay sighting for upload")
                         } finally {
                             cancellation.cancel()
                         }
@@ -158,6 +173,48 @@ class CommunityRelayService : Service() {
             lastUpload.remove(token, now)
             cancellation.cancel()
             Log.w(TAG, "Relay location lookup failed: ${error.message}")
+        }
+    }
+
+    private fun startPendingUploadLoop() {
+        if (retryLoopStarted) return
+        retryLoopStarted = true
+        scope.launch {
+            while (isActive) {
+                uploadPendingSightings()
+                delay(RETRY_INTERVAL_MS)
+            }
+        }
+    }
+
+    private suspend fun uploadPendingSightings() = uploadMutex.withLock {
+        val now = System.currentTimeMillis()
+        // The API rejects sightings older than 24 hours; expire them locally first.
+        relayQueue.deleteExpired(now - MAX_QUEUE_AGE_MS)
+        val due = relayQueue.getDue(now)
+        for (sighting in due) {
+            try {
+                auth.uploadRelaySighting(
+                    sighting.beaconToken,
+                    sighting.latitude,
+                    sighting.longitude,
+                    sighting.accuracyMeters,
+                    sighting.rssi,
+                    sighting.seenAt
+                )
+                relayQueue.delete(sighting.id)
+            } catch (error: Exception) {
+                val attempts = sighting.attemptCount + 1
+                val multiplier = 1L shl attempts.coerceAtMost(5)
+                val backoff = min(BASE_RETRY_MS * multiplier, MAX_RETRY_MS)
+                relayQueue.scheduleRetry(
+                    sighting.id,
+                    attempts,
+                    System.currentTimeMillis() + backoff
+                )
+                // Continue: one invalid/expired report must not block other queued sightings.
+                Log.w(TAG, "Relay upload deferred; will retry")
+            }
         }
     }
 
@@ -197,8 +254,11 @@ class CommunityRelayService : Service() {
 
     private fun stopRelay() {
         scanner.stopScanning()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        scope.launch {
+            runCatching { relayQueue.deleteAll() }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
@@ -220,6 +280,10 @@ class CommunityRelayService : Service() {
         const val ACTION_STOP = "com.krish.phonefinder.RELAY_STOP"
         private const val CHANNEL_ID = "phone_finder_community_relay"
         private const val NOTIFICATION_ID = 221
+        private const val RETRY_INTERVAL_MS = 30_000L
+        private const val BASE_RETRY_MS = 30_000L
+        private const val MAX_RETRY_MS = 15 * 60_000L
+        private const val MAX_QUEUE_AGE_MS = 23 * 60 * 60_000L
         private const val TAG = "PhoneFinderRelay"
     }
 }
