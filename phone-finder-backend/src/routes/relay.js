@@ -32,6 +32,28 @@ router.put("/opt-in", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get("/beacons", async (req, res, next) => {
+  try {
+    // Only return tokens belonging to this authenticated owner and active Lost Mode devices.
+    const activeModes = await LostMode.find({ ownerId: req.user._id, isActive: true })
+      .select("deviceId").lean();
+    const deviceIds = activeModes.map(mode => mode.deviceId);
+    if (!deviceIds.length) return res.json({ beacons: [] });
+    const devices = await Device.find({
+      ownerId: req.user._id,
+      _id: { $in: deviceIds },
+      beaconToken: { $type: "string" }
+    }).select("+beaconToken deviceName").lean();
+    res.json({
+      beacons: devices.map(device => ({
+        deviceId: String(device._id),
+        deviceName: device.deviceName,
+        beaconToken: device.beaconToken
+      }))
+    });
+  } catch (error) { next(error); }
+});
+
 router.post("/beacons/:deviceId", async (req, res, next) => {
   try {
     const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("+beaconToken");
