@@ -58,13 +58,6 @@ class BleAdvertiser(context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun startAdvertisingPayload(tokenBytes: ByteArray?): Boolean {
-        // 0xFFFF is reserved for internal/testing use. Never transmit the
-        // current relay token format from a release build until Phone Finder
-        // has an assigned Bluetooth SIG Company Identifier.
-        if (tokenBytes != null && !BuildConfig.DEBUG) {
-            updateStatus("Community Relay advertising is disabled in release builds until a Bluetooth SIG Company Identifier is assigned")
-            return false
-        }
         if (isAdvertising || isStarting) {
             updateStatus("Advertising already active or starting")
             return true
@@ -83,14 +76,13 @@ class BleAdvertiser(context: Context) {
                 .setTimeout(0)
                 .build()
 
-            val dataBuilder = AdvertiseData.Builder().setIncludeDeviceName(false)
-            if (tokenBytes == null) {
-                dataBuilder.addServiceUuid(ParcelUuid(serviceUuid))
-            } else {
-                // 0xFFFF is reserved for internal/testing manufacturer data.
-                // Replace with an assigned Bluetooth SIG company ID before public release.
-                dataBuilder.addManufacturerData(0xFFFF, tokenBytes)
-            }
+            // Relay token is encoded into a private 128-bit service UUID.
+            // This avoids Manufacturer Specific Data and its Company ID requirement.
+            val advertisedUuid = tokenBytes?.let(RelayBeaconUuid::fromToken) ?: serviceUuid
+            val data = AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .addServiceUuid(ParcelUuid(advertisedUuid))
+                .build()
 
             val generation = ++callbackGeneration
             val callback = object : AdvertiseCallback() {
@@ -122,7 +114,7 @@ class BleAdvertiser(context: Context) {
             activeAdvertiser = advertiser
             activeCallback = callback
             isStarting = true
-            advertiser.startAdvertising(settings, dataBuilder.build(), callback)
+            advertiser.startAdvertising(settings, data, callback)
             updateStatus("Advertising request submitted")
             return true
         } catch (e: SecurityException) {
