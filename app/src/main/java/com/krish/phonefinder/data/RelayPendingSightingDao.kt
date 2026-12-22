@@ -16,7 +16,7 @@ interface RelayPendingSightingDao {
     @Query("SELECT * FROM relay_pending_sightings WHERE nextAttemptAt <= :now ORDER BY queuedAt ASC LIMIT 25")
     suspend fun getDue(now: Long): List<RelayPendingSighting>
 
-    @Query("SELECT * FROM relay_pending_sightings ORDER BY queuedAt DESC LIMIT 10")
+    @Query("SELECT * FROM relay_pending_sightings WHERE hopCount < 8 ORDER BY queuedAt DESC LIMIT 10")
     suspend fun getRecentForPeer(): List<RelayPendingSighting>
 
     @Query("UPDATE relay_pending_sightings SET attemptCount = :attempts, nextAttemptAt = :nextAttemptAt WHERE id = :id")
