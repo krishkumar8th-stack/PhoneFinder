@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.location.LocationManager
@@ -48,6 +50,7 @@ class LocationForegroundService : Service() {
         LocationServices.getFusedLocationProviderClient(this)
     }
 
+    @Volatile
     private var isTracking = false
     private var isForegroundStarted = false
     private var isLocationRequestPending = false
@@ -56,6 +59,21 @@ class LocationForegroundService : Service() {
     private var alarmStopAt = 0L
 
     private val bleAdvertiser by lazy { BleAdvertiser(this) }
+    private var bluetoothReceiverRegistered = false
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_OFF -> runCatching { bleAdvertiser.stopAdvertising() }
+                BluetoothAdapter.STATE_ON -> {
+                    if (isTracking) {
+                        val token = trackingPreferences().getString(KEY_BEACON_TOKEN, null)
+                        if (!token.isNullOrBlank()) runCatching { bleAdvertiser.startAdvertising(token) }
+                    }
+                }
+            }
+        }
+    }
 
     private val locationCallback = object : LocationCallback() {
 
@@ -125,6 +143,13 @@ class LocationForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        ContextCompat.registerReceiver(
+            this,
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        bluetoothReceiverRegistered = true
     }
 
     override fun onStartCommand(
@@ -215,9 +240,6 @@ class LocationForegroundService : Service() {
         if (isTracking || isLocationRequestPending) return
         isLocationRequestPending = true
         try {
-            val token = trackingPreferences().getString(KEY_BEACON_TOKEN, null)
-            if (!token.isNullOrBlank()) runCatching { bleAdvertiser.startAdvertising(token) }
-
             val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15000L)
                 .setMinUpdateIntervalMillis(5000L)
                 .setWaitForAccurateLocation(true)
@@ -226,6 +248,8 @@ class LocationForegroundService : Service() {
                 .addOnSuccessListener {
                     isLocationRequestPending = false
                     isTracking = true
+                    val token = trackingPreferences().getString(KEY_BEACON_TOKEN, null)
+                    if (!token.isNullOrBlank()) runCatching { bleAdvertiser.startAdvertising(token) }
                     updateRecoveryNotification(true)
                     Log.d(TAG, "Remote Lost Mode location updates started")
                 }
@@ -425,7 +449,10 @@ class LocationForegroundService : Service() {
     }
 
     override fun onDestroy() {
-
+        if (bluetoothReceiverRegistered) {
+            runCatching { unregisterReceiver(bluetoothStateReceiver) }
+            bluetoothReceiverRegistered = false
+        }
         fusedLocationClient.removeLocationUpdates(locationCallback)
         runCatching { bleAdvertiser.stopAdvertising() }
 
