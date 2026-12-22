@@ -164,6 +164,29 @@ fun PhoneFinderApp() {
     var hasEnteredApp by remember { mutableStateOf(false) }
     var isGuest by remember { mutableStateOf(false) }
     var sessionChecked by remember { mutableStateOf(false) }
+    val localSecurityAuth = remember(context) { LocalSecurityAuth(context) }
+    var securityGateVisible by remember { mutableStateOf(false) }
+    var securityGateTitle by remember { mutableStateOf("Unlock Phone Finder") }
+    var pendingSecurityAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    LaunchedEffect(sessionChecked, hasEnteredApp) {
+        if (sessionChecked && hasEnteredApp &&
+            (localSecurityAuth.pinEnabled || localSecurityAuth.fingerprintEnabled)) {
+            securityGateTitle = "Unlock Phone Finder"
+            securityGateVisible = true
+        }
+    }
+
+    fun requireSecurityAuthentication(title: String, action: () -> Unit) {
+        if (!localSecurityAuth.pinEnabled && !localSecurityAuth.fingerprintEnabled) {
+            action()
+        } else {
+            securityGateTitle = title
+            pendingSecurityAction = action
+            securityGateVisible = true
+        }
+    }
+
 
     LaunchedEffect(authRepository) {
         if (authRepository.hasSession()) {
@@ -852,7 +875,25 @@ fun PhoneFinderApp() {
 
     PhoneFinderTheme(darkTheme = isDark) {
 
-        if (!sessionChecked) {
+        if (securityGateVisible && hasEnteredApp) {
+            SecurityUnlockScreen(
+                title = securityGateTitle,
+                security = localSecurityAuth,
+                isDark = isDark,
+                onSuccess = {
+                    securityGateVisible = false
+                    val action = pendingSecurityAction
+                    pendingSecurityAction = null
+                    action?.invoke()
+                },
+                onCancel = {
+                    if (securityGateTitle != "Unlock Phone Finder") {
+                        securityGateVisible = false
+                        pendingSecurityAction = null
+                    }
+                }
+            )
+        } else         if (!sessionChecked) {
             Box(Modifier.fillMaxSize().background(DarkBackground), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Blue)
             }
@@ -1181,7 +1222,7 @@ fun PhoneFinderApp() {
                     },
                     onStopTracking = {
                         val targetId = selectedCloudDeviceId ?: registeredDeviceId
-                        if (targetId == registeredDeviceId) stopTracking()
+                        if (targetId == registeredDeviceId) requireSecurityAuthentication("Confirm stop Recovery Ready") { stopTracking() }
                         else coroutineScope.launch {
                             remoteAlarmMessage = runCatching {
                                 authRepository.setLostMode(targetId ?: throw IllegalStateException("Select a registered device."), false)
