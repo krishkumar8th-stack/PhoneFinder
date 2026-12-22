@@ -48,6 +48,9 @@ class LocationForegroundService : Service() {
     }
 
     private var isTracking = false
+    private var isForegroundStarted = false
+    private var isLocationRequestPending = false
+    private var isCommandPolling = false
     private var alarmRingtone: Ringtone? = null
     private var alarmStopAt = 0L
 
@@ -118,7 +121,7 @@ class LocationForegroundService : Service() {
 
             null -> {
                 // Android may recreate a sticky foreground service after process reclaim.
-                if (trackingPreferences().getBoolean(KEY_TRACKING_ACTIVE, false)) {
+                if (trackingPreferences().getBoolean(KEY_RECOVERY_ARMED, false)) {
                     startTracking()
                 } else {
                     stopSelf(startId)
@@ -135,111 +138,124 @@ class LocationForegroundService : Service() {
         return START_STICKY
     }
 
+    /**
+     * Recovery Ready is an explicitly enabled foreground service.
+     * It waits for an authenticated Lost Mode flag from the owner's account.
+     * GPS collection and BLE advertising begin only after that flag is active.
+     */
     private fun startTracking() {
-
-        if (isTracking) {
-            Log.d(TAG, "Tracking is already active")
+        if (trackingPreferences().getBoolean(KEY_RECOVERY_ARMED, false) && isForegroundStarted) {
+            Log.d(TAG, "Recovery Ready is already armed")
             return
         }
 
-        val finePermission =
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-        val coarsePermission =
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
+        val finePermission = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarsePermission = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!finePermission && !coarsePermission) {
-            trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
+            trackingPreferences().edit().putBoolean(KEY_RECOVERY_ARMED, false).putBoolean(KEY_TRACKING_ACTIVE, false).apply()
             Log.e(TAG, "Location permission not granted")
             stopSelf()
             return
         }
 
-        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, true).apply()
-        startRemoteAlarmPolling()
-
         try {
-
-            val notification = createNotification()
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-                        ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                    } else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                )
-
-            } else {
-
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification
-                )
-            }
-
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_BEACON_TOKEN, null)?.let { token ->
-                bleAdvertiser.startAdvertising(token)
-            }
-
-            val request = LocationRequest.Builder(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                15000L
+            startForeground(
+                NOTIFICATION_ID,
+                createNotification(),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+                        ) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+                } else 0
             )
-                .setMinUpdateIntervalMillis(5000L)
-                .setWaitForAccurateLocation(true)
-                .build()
-
-            fusedLocationClient.requestLocationUpdates(
-                request,
-                locationCallback,
-                Looper.getMainLooper()
-            ).addOnSuccessListener {
-
-                isTracking = true
-                Log.d(TAG, "Location tracking started")
-
-            }.addOnFailureListener { exception ->
-
-                Log.e(TAG, "Unable to start location updates", exception)
-                stopTracking()
-            }
-
-        } catch (e: SecurityException) {
-
-            Log.e(TAG, "Location permission error", e)
-            stopTracking()
-
-        } catch (e: Exception) {
-
-            Log.e(TAG, "Tracking startup failed", e)
-            stopTracking()
+            isForegroundStarted = true
+            trackingPreferences().edit()
+                .putBoolean(KEY_RECOVERY_ARMED, true)
+                .putBoolean(KEY_TRACKING_ACTIVE, true)
+                .apply()
+            startRemoteAlarmPolling()
+            updateRecoveryNotification(false)
+            Log.d(TAG, "Recovery Ready armed; waiting for remote Lost Mode")
+        } catch (error: Exception) {
+            trackingPreferences().edit().putBoolean(KEY_RECOVERY_ARMED, false).putBoolean(KEY_TRACKING_ACTIVE, false).apply()
+            Log.e(TAG, "Unable to arm Recovery Ready", error)
+            stopSelf()
         }
     }
 
+    private fun startLocationUpdates() {
+        if (isTracking || isLocationRequestPending) return
+        isLocationRequestPending = true
+        try {
+            val token = trackingPreferences().getString(KEY_BEACON_TOKEN, null)
+            if (!token.isNullOrBlank()) runCatching { bleAdvertiser.startAdvertising(token) }
+
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15000L)
+                .setMinUpdateIntervalMillis(5000L)
+                .setWaitForAccurateLocation(true)
+                .build()
+            fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+                .addOnSuccessListener {
+                    isLocationRequestPending = false
+                    isTracking = true
+                    updateRecoveryNotification(true)
+                    Log.d(TAG, "Remote Lost Mode location updates started")
+                }
+                .addOnFailureListener { error ->
+                    isLocationRequestPending = false
+                    Log.e(TAG, "Unable to start remote location updates", error)
+                }
+        } catch (error: Exception) {
+            isLocationRequestPending = false
+            Log.e(TAG, "Remote location startup failed", error)
+        }
+    }
+
+    private fun stopLocationUpdates() {
+        fusedLocationClient.removeLocationUpdates(locationCallback)
+        runCatching { bleAdvertiser.stopAdvertising() }
+        isTracking = false
+        isLocationRequestPending = false
+        updateRecoveryNotification(false)
+    }
+
+    private fun updateRecoveryNotification(lostModeActive: Boolean) {
+        if (!isForegroundStarted) return
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(if (lostModeActive) "Phone Finder · Lost Mode" else "Phone Finder · Recovery Ready")
+            .setContentText(if (lostModeActive) "Secure location recovery is active" else "Waiting for owner-authorised Lost Mode")
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setOngoing(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
 
     /**
      * The owner app queues an authenticated one-shot alarm. The lost device
      * polls only during its visible Lost Mode foreground-service session.
      */
+    /**
+     * The pre-armed lost phone polls its owner-scoped cloud state.
+     * A remote Lost Mode request starts GPS/BLE; deactivation stops both.
+     */
     private fun startRemoteAlarmPolling() {
-        val deviceId = trackingPreferences().getString(KEY_REGISTERED_DEVICE_ID, null)
-            ?: return
+        if (isCommandPolling) return
+        val deviceId = trackingPreferences().getString(KEY_REGISTERED_DEVICE_ID, null) ?: return
+        isCommandPolling = true
         serviceScope.launch {
-            while (trackingPreferences().getBoolean(KEY_TRACKING_ACTIVE, false)) {
+            while (trackingPreferences().getBoolean(KEY_RECOVERY_ARMED, false)) {
                 try {
                     val repository = AuthRepository(applicationContext)
-                    val response = repository.pollRemoteAlarm(deviceId)
-                    if (response.optJSONObject("command") != null) playRemoteAlarm()
+                    val mode = repository.getLostMode(deviceId).optBoolean("isActive", false)
+                    if (mode && !isTracking) startLocationUpdates()
+                    if (!mode && isTracking) stopLocationUpdates()
+
+                    if (mode) {
+                        val response = repository.pollRemoteAlarm(deviceId)
+                        if (response.optJSONObject("command") != null) playRemoteAlarm()
+                    }
+
                     val now = System.currentTimeMillis()
                     val lastStatus = trackingPreferences().getLong(KEY_LAST_STATUS_REPORT, 0L)
                     if (now - lastStatus >= DEVICE_STATUS_INTERVAL_MS) {
@@ -253,10 +269,11 @@ class LocationForegroundService : Service() {
                         trackingPreferences().edit().putLong(KEY_LAST_STATUS_REPORT, now).apply()
                     }
                 } catch (error: Exception) {
-                    Log.w(TAG, "Remote command/status sync unavailable: ${error.message}")
+                    Log.w(TAG, "Remote recovery command/status sync unavailable: ${error.message}")
                 }
                 delay(12_000L)
             }
+            isCommandPolling = false
         }
     }
 
@@ -372,11 +389,9 @@ class LocationForegroundService : Service() {
 
     private fun stopTracking() {
 
-        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).remove(KEY_BEACON_TOKEN).apply()
-        fusedLocationClient.removeLocationUpdates(locationCallback)
-        runCatching { bleAdvertiser.stopAdvertising() }
-
-        isTracking = false
+        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).putBoolean(KEY_RECOVERY_ARMED, false).remove(KEY_BEACON_TOKEN).apply()
+        stopLocationUpdates()
+        isForegroundStarted = false
         stopRemoteAlarm()
 
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -391,6 +406,7 @@ class LocationForegroundService : Service() {
         runCatching { bleAdvertiser.stopAdvertising() }
 
         isTracking = false
+        isForegroundStarted = false
         stopRemoteAlarm()
 
         serviceScope.cancel()
@@ -413,6 +429,7 @@ class LocationForegroundService : Service() {
         private const val KEY_TRACKING_ACTIVE = "lost_mode_active"
         const val KEY_BEACON_TOKEN = "lost_mode_beacon_token"
         const val KEY_REGISTERED_DEVICE_ID = "registered_device_id"
+        private const val KEY_RECOVERY_ARMED = "recovery_ready_armed"
 
         const val ACTION_START =
             "com.krish.phonefinder.ACTION_START_TRACKING"
