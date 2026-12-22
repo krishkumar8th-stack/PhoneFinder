@@ -1,6 +1,8 @@
 import { Router } from "express";
 import Device from "../models/Device.js";
 import RelaySighting from "../models/RelaySighting.js";
+import Location from "../models/Location.js";
+import LostMode from "../models/LostMode.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
@@ -31,6 +33,23 @@ router.post("/register", async (req, res, next) => {
       { new: true, upsert: true, runValidators: true }
     );
     res.status(200).json({ device });
+  } catch (error) { next(error); }
+});
+
+router.get("/:id/recovery", async (req, res, next) => {
+  try {
+    const device = await Device.findOne({ _id: req.params.id, ownerId: req.user._id }).lean();
+    if (!device) return res.status(404).json({ message: "Registered device not found." });
+    const [lostMode, locations] = await Promise.all([
+      LostMode.findOne({ ownerId: req.user._id, deviceId: device._id }).lean(),
+      Location.find({ ownerId: req.user._id, deviceId: device._id })
+        .sort({ recordedAt: -1 }).limit(100).lean()
+    ]);
+    res.json({
+      device,
+      lostMode: { isActive: Boolean(lostMode?.isActive), updatedAt: lostMode?.updatedAt || null },
+      locations
+    });
   } catch (error) { next(error); }
 });
 
