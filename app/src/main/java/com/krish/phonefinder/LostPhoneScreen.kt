@@ -202,11 +202,11 @@ fun LostPhoneScreen(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).border(1.dp, outline, RoundedCornerShape(20.dp)).padding(16.dp)) {
             Text("Recovery timeline", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(Modifier.height(12.dp))
-            TimelineRow("Tracking service", if (isTracking) "Active now" else "Not running", isTracking, green, muted, ink)
+            TimelineRow(if (isRemoteTarget) "Remote Lost Mode request" else "Recovery Ready service", if (isRemoteTarget) { if (isLostModeActive) "Acknowledged by target" else if (isTracking) "Waiting for target acknowledgement" else "Not requested" } else { if (isTracking) "Armed and waiting" else "Not running" }, if (isRemoteTarget) isLostModeActive else isTracking, green, muted, ink)
             TimelineRow("Last location", if (hasLocation) "Coordinates available" else "No saved fix available", hasLocation, blue, muted, ink)
             TimelineRow("BLE connection", "Check current peer on Devices screen", false, muted, muted, ink)
         }
-        Text("Remote alarm requires the lost phone to remain powered on, have Lost Mode running, and have internet access to receive the command. Location shown here is this phone’s last locally available GPS fix.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
+        Text(if (isRemoteTarget) "Remote commands require the lost phone to be powered on, connected to the internet and already armed with Recovery Ready. Location shown here is the selected device’s latest cloud GPS report; offline devices show their last known location." else "Recovery Ready keeps a visible foreground service armed. GPS and BLE recovery start only after Lost Mode is activated from an authenticated owner device.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
 
     if (showConfirm) {
