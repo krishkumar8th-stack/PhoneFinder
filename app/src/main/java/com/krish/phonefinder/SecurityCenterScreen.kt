@@ -67,7 +67,7 @@ private data class ConnectionStatus(
 @Composable
 fun SecurityCenterScreen(
     isDark: Boolean,
-    onRequireAuthentication: (() -> Unit) -> Unit = { action -> action() },
+    onRequireAuthentication: (() -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
