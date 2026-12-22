@@ -4,6 +4,8 @@
         <!-- Android Keystore keys are device-bound; never restore their encrypted values alone. -->
         <exclude domain="sharedpref" path="phone_finder_local_security.xml" />
         <exclude domain="sharedpref" path="phone_finder_secure_session.xml" />
+        <!-- Location history and queued relay sightings stay on this device. -->
+        <exclude domain="database" path="phone_finder_database" />
         <!-- Recovery state and rotating BLE beacon tokens must be provisioned on this device. -->
         <exclude domain="sharedpref" path="phone_finder_tracking.xml" />
     </cloud-backup>
@@ -11,5 +13,6 @@
         <exclude domain="sharedpref" path="phone_finder_local_security.xml" />
         <exclude domain="sharedpref" path="phone_finder_secure_session.xml" />
         <exclude domain="sharedpref" path="phone_finder_tracking.xml" />
+        <exclude domain="database" path="phone_finder_database" />
     </device-transfer>
 </data-extraction-rules>
