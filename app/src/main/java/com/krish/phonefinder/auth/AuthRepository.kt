@@ -34,8 +34,16 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun provisionRelayBeacon(deviceId: String): JSONObject = api.provisionRelayBeacon(requireToken(), deviceId)
 
-    suspend fun uploadRelaySighting(beaconToken: String, latitude: Double, longitude: Double, accuracyMeters: Float?, rssi: Int): JSONObject =
-        api.uploadRelaySighting(requireToken(), beaconToken, latitude, longitude, accuracyMeters, rssi)
+    suspend fun uploadRelaySighting(
+        beaconToken: String,
+        latitude: Double,
+        longitude: Double,
+        accuracyMeters: Float?,
+        rssi: Int,
+        seenAt: String = java.time.Instant.now().toString()
+    ): JSONObject = api.uploadRelaySighting(
+        requireToken(), beaconToken, latitude, longitude, accuracyMeters, rssi, seenAt
+    )
 
     suspend fun getRelaySightings(deviceId: String): JSONObject = api.getRelaySightings(requireToken(), deviceId)
 
