@@ -9,6 +9,8 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -20,22 +22,31 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.krish.phonefinder.auth.AuthRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 class CommunityRelayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var scanner: BleScanner
     private lateinit var auth: AuthRepository
+    private lateinit var sightingQueue: RelaySightingQueue
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
-    private val lastUpload = ConcurrentHashMap<String, Long>()
+    private val lastQueuedAt = ConcurrentHashMap<String, Long>()
+    private val uploadMutex = Mutex()
+    private var queueWorker: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         auth = AuthRepository(this)
         scanner = BleScanner(this)
+        sightingQueue = RelaySightingQueue(this)
         createChannel()
     }
 
@@ -56,12 +67,16 @@ class CommunityRelayService : Service() {
                 } else ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
                 startForeground(NOTIFICATION_ID, notification, serviceTypes)
             } else startForeground(NOTIFICATION_ID, notification)
+
+            startQueueWorker()
             scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
-            if (!scanner.isCurrentlyScanning()) scanner.startScanning(
-                onDeviceFound = { _, _ -> },
-                onError = { message -> Log.w(TAG, "Relay scan: $message") },
-                relayOnly = true
-            )
+            if (!scanner.isCurrentlyScanning()) {
+                scanner.startScanning(
+                    onDeviceFound = { _, _ -> },
+                    onError = { message -> Log.w(TAG, "Relay scan: $message") },
+                    relayOnly = true
+                )
+            }
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start relay service", error)
             stopRelay()
@@ -70,29 +85,94 @@ class CommunityRelayService : Service() {
     }
 
     private fun handleBeacon(token: String, rssi: Int) {
-        val now = System.currentTimeMillis()
-        val previous = lastUpload[token] ?: 0L
-        if (now - previous < 60_000L) return
-        lastUpload[token] = now
+        val detectedAt = System.currentTimeMillis()
+        val previous = lastQueuedAt[token] ?: 0L
+        if (detectedAt - previous < SIGHTING_COOLDOWN_MS) return
         if (!hasLocationPermission()) return
+
+        // Rate-limit while the location request is in flight as well.
+        lastQueuedAt[token] = detectedAt
         try {
-            locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
-                .addOnSuccessListener { location ->
-                    if (location == null) return@addOnSuccessListener
-                    scope.launch {
-                        runCatching {
-                            auth.uploadRelaySighting(token, location.latitude, location.longitude, location.accuracy, rssi)
-                        }.onFailure { Log.w(TAG, "Relay sighting upload failed: ${it.message}") }
+            locationClient.getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                CancellationTokenSource().token
+            ).addOnSuccessListener { location ->
+                if (location == null) {
+                    Log.w(TAG, "No current location available for relay sighting")
+                    return@addOnSuccessListener
+                }
+                scope.launch {
+                    try {
+                        // Save locally first. A missing network must never discard a sighting.
+                        sightingQueue.enqueue(
+                            beaconToken = token,
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracyMeters = location.accuracy,
+                            rssi = rssi,
+                            seenAt = Instant.ofEpochMilli(detectedAt).toString()
+                        )
+                        flushPendingSightings()
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Could not queue relay sighting", error)
                     }
                 }
+            }.addOnFailureListener { error ->
+                Log.w(TAG, "Could not obtain location for relay sighting", error)
+            }
         } catch (error: SecurityException) {
-            Log.w(TAG, "Location permission unavailable for relay")
+            Log.w(TAG, "Location permission unavailable for relay", error)
         }
+    }
+
+    private fun startQueueWorker() {
+        if (queueWorker?.isActive == true) return
+        queueWorker = scope.launch {
+            while (isActive) {
+                flushPendingSightings()
+                delay(QUEUE_RETRY_INTERVAL_MS)
+            }
+        }
+    }
+
+    private suspend fun flushPendingSightings() {
+        if (!uploadMutex.tryLock()) return
+        try {
+            while (hasValidatedInternet()) {
+                val pending = sightingQueue.peekOldest() ?: break
+                try {
+                    auth.uploadRelaySighting(
+                        beaconToken = pending.beaconToken,
+                        latitude = pending.latitude,
+                        longitude = pending.longitude,
+                        accuracyMeters = pending.accuracyMeters,
+                        rssi = pending.rssi,
+                        seenAt = pending.seenAt
+                    )
+                    sightingQueue.remove(pending.id)
+                    Log.d(TAG, "Queued relay sighting uploaded")
+                } catch (error: Exception) {
+                    // Keep the item and retry on the next network check.
+                    Log.w(TAG, "Relay upload deferred; sighting remains queued: ${error.message}")
+                    break
+                }
+            }
+        } finally {
+            uploadMutex.unlock()
+        }
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun hasLocationPermission() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun hasRequiredPermissions(): Boolean {
         val scan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -112,9 +192,12 @@ class CommunityRelayService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val stop = PendingIntent.getService(this, 221,
+        val stop = PendingIntent.getService(
+            this,
+            221,
             Intent(this, CommunityRelayService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("Phone Finder Community Relay")
@@ -125,13 +208,14 @@ class CommunityRelayService : Service() {
     }
 
     private fun stopRelay() {
-        scanner.stopScanning()
+        runCatching { scanner.stopScanning() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         runCatching { scanner.stopScanning() }
+        queueWorker?.cancel()
         scope.cancel()
         super.onDestroy()
     }
@@ -143,6 +227,8 @@ class CommunityRelayService : Service() {
         const val ACTION_STOP = "com.krish.phonefinder.RELAY_STOP"
         private const val CHANNEL_ID = "phone_finder_community_relay"
         private const val NOTIFICATION_ID = 221
+        private const val SIGHTING_COOLDOWN_MS = 60_000L
+        private const val QUEUE_RETRY_INTERVAL_MS = 30_000L
         private const val TAG = "PhoneFinderRelay"
     }
 }
