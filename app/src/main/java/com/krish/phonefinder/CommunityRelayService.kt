@@ -92,19 +92,24 @@ class CommunityRelayService : Service() {
         val detectedAt = System.currentTimeMillis()
         val previous = lastQueuedAt[token] ?: 0L
         if (detectedAt - previous < SIGHTING_COOLDOWN_MS) return
+
+        // Save the real BLE detection immediately, even while GPS is warming up.
+        lastQueuedAt[token] = detectedAt
+        saveDetection(token, rssi, detectedAt, "GPS location pending")
+        showDetectionNotification(rssi)
+
         if (!hasLocationPermission()) {
+            updateDetection(token, detectedAt, "Location permission missing")
             Log.w(TAG, "Beacon detected but location permission is missing")
             return
         }
-
-        // Rate-limit while the location request is in flight as well.
-        lastQueuedAt[token] = detectedAt
         try {
             locationClient.getCurrentLocation(
                 Priority.PRIORITY_HIGH_ACCURACY,
                 CancellationTokenSource().token
             ).addOnSuccessListener { location ->
                 if (location == null) {
+                    updateDetection(token, detectedAt, "Beacon detected — waiting for GPS")
                     Log.w(TAG, "No current location available for relay sighting")
                     return@addOnSuccessListener
                 }
@@ -120,17 +125,72 @@ class CommunityRelayService : Service() {
                             rssi = rssi,
                             seenAt = Instant.ofEpochMilli(detectedAt).toString()
                         )
+                        updateDetection(token, detectedAt, "Saved on this phone — waiting for internet")
                         flushPendingSightings()
                     } catch (error: Exception) {
                         Log.e(TAG, "Could not queue relay sighting", error)
                     }
                 }
             }.addOnFailureListener { error ->
+                updateDetection(token, detectedAt, "Could not get GPS location")
                 Log.w(TAG, "Could not obtain location for relay sighting", error)
             }
         } catch (error: SecurityException) {
             Log.w(TAG, "Location permission unavailable for relay", error)
         }
+    }
+
+    private fun saveDetection(token: String, rssi: Int, detectedAt: Long, status: String) {
+        val prefs = getSharedPreferences(DETECTION_PREFS, MODE_PRIVATE)
+        val items = runCatching {
+            org.json.JSONArray(prefs.getString(DETECTION_KEY, "[]") ?: "[]")
+        }.getOrElse { org.json.JSONArray() }
+        val maskedToken = token.take(4) + "…" + token.takeLast(4)
+        val record = org.json.JSONObject()
+            .put("token", maskedToken)
+            .put("rssi", rssi)
+            .put("detectedAt", detectedAt)
+            .put("status", status)
+        val updated = org.json.JSONArray().put(record)
+        for (i in 0 until minOf(items.length(), MAX_DETECTIONS - 1)) {
+            items.optJSONObject(i)?.let(updated::put)
+        }
+        prefs.edit().putString(DETECTION_KEY, updated.toString()).apply()
+    }
+
+    private fun updateDetection(token: String, detectedAt: Long, status: String) {
+        val prefs = getSharedPreferences(DETECTION_PREFS, MODE_PRIVATE)
+        val items = runCatching {
+            org.json.JSONArray(prefs.getString(DETECTION_KEY, "[]") ?: "[]")
+        }.getOrElse { org.json.JSONArray() }
+        val maskedToken = token.take(4) + "…" + token.takeLast(4)
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            if (item.optString("token") == maskedToken && item.optLong("detectedAt") == detectedAt) {
+                item.put("status", status)
+                break
+            }
+        }
+        prefs.edit().putString(DETECTION_KEY, items.toString()).apply()
+    }
+
+    private fun showDetectionNotification(rssi: Int) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(this, 222, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        val notification = NotificationCompat.Builder(this, DETECTION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("Lost phone signal detected")
+            .setContentText("Phone Finder beacon found • Signal $rssi dBm")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+        runCatching {
+            getSystemService(NotificationManager::class.java).notify(DETECTION_NOTIFICATION_ID, notification)
+        }.onFailure { Log.w(TAG, "Could not show detection notification", it) }
     }
 
     private fun startQueueWorker() {
@@ -193,8 +253,12 @@ class CommunityRelayService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Community Relay", NotificationManager.IMPORTANCE_LOW)
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(DETECTION_CHANNEL_ID, "Lost phone detections", NotificationManager.IMPORTANCE_HIGH)
             )
         }
     }
@@ -234,6 +298,11 @@ class CommunityRelayService : Service() {
         const val ACTION_START = "com.krish.phonefinder.RELAY_START"
         const val ACTION_STOP = "com.krish.phonefinder.RELAY_STOP"
         private const val CHANNEL_ID = "phone_finder_community_relay"
+        private const val DETECTION_CHANNEL_ID = "phone_finder_relay_detections"
+        private const val DETECTION_PREFS = "phone_finder_relay_detection_history"
+        private const val DETECTION_KEY = "detections"
+        private const val MAX_DETECTIONS = 30
+        private const val DETECTION_NOTIFICATION_ID = 222
         private const val NOTIFICATION_ID = 221
         private const val SIGHTING_COOLDOWN_MS = 60_000L
         private const val QUEUE_RETRY_INTERVAL_MS = 30_000L
