@@ -21,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 
 private data class RelayDetectionUi(
+    val deviceKey: String,
     val token: String,
     val rssi: Int,
     val detectedAt: Long,
@@ -126,16 +127,24 @@ fun CommunityRelayScreen(
                 if (detections.isEmpty()) {
                     Text("Real detections will appear here automatically.", color = Color(0xFFA3B1C8), fontSize = 12.sp)
                 } else {
-                    detections.forEachIndexed { index, item ->
+                    val groupedDevices = detections
+                        .groupBy { it.deviceKey.ifBlank { it.token } }
+                        .values
+                        .map { records -> records.maxByOrNull { it.detectedAt }!! to records.size }
+                        .sortedByDescending { it.first.detectedAt }
+
+                    groupedDevices.forEachIndexed { index, (latestForDevice, detectionCount) ->
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Phone signal ${index + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${item.rssi} dBm", color = Color(0xFF75A7FF), fontSize = 12.sp)
+                                Text("Lost Phone ${index + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${latestForDevice.rssi} dBm", color = Color(0xFF75A7FF), fontSize = 12.sp)
                             }
-                            Text("Token: ${item.token}  •  ${formatRelayTime(item.detectedAt)}", color = Color(0xFFA3B1C8), fontSize = 10.sp)
-                            Text(item.status, color = Color(0xFF45D6A5), fontSize = 11.sp)
+                            Text("Device ID: ${latestForDevice.token}", color = Color(0xFFA3B1C8), fontSize = 10.sp)
+                            Text("Last detected: ${formatRelayTime(latestForDevice.detectedAt)}", color = Color(0xFFA3B1C8), fontSize = 10.sp)
+                            Text("Total detections: ${detectionCount}", color = Color(0xFFA3B1C8), fontSize = 10.sp)
+                            Text(latestForDevice.status, color = Color(0xFF45D6A5), fontSize = 11.sp)
                         }
-                        if (index != detections.lastIndex) {
+                        if (index != groupedDevices.lastIndex) {
                             HorizontalDivider(color = Color(0xFF293449))
                         }
                     }
@@ -157,6 +166,7 @@ private fun readRelayDetections(context: Context): List<RelayDetectionUi> {
     return (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
         RelayDetectionUi(
+            deviceKey = item.optString("deviceKey", item.optString("token", "Unknown")),
             token = item.optString("token", "Unknown"),
             rssi = item.optInt("rssi"),
             detectedAt = item.optLong("detectedAt"),
