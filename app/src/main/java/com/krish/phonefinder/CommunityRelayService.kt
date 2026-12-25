@@ -147,6 +147,7 @@ class CommunityRelayService : Service() {
         }.getOrElse { org.json.JSONArray() }
         val maskedToken = token.take(4) + "…" + token.takeLast(4)
         val record = org.json.JSONObject()
+            .put("deviceKey", token)
             .put("token", maskedToken)
             .put("rssi", rssi)
             .put("detectedAt", detectedAt)
@@ -166,7 +167,7 @@ class CommunityRelayService : Service() {
         val maskedToken = token.take(4) + "…" + token.takeLast(4)
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            if (item.optString("token") == maskedToken && item.optLong("detectedAt") == detectedAt) {
+            if (item.optString("deviceKey", item.optString("token")) == token && item.optLong("detectedAt") == detectedAt) {
                 item.put("status", status)
                 break
             }
