@@ -87,16 +87,23 @@ class BleScanner(context: Context) {
 
             val settings = ScanSettings.Builder()
                 .setScanMode(
-                    ScanSettings.SCAN_MODE_LOW_POWER
+                    if (relayOnly) ScanSettings.SCAN_MODE_LOW_LATENCY
+                    else ScanSettings.SCAN_MODE_LOW_POWER
                 )
                 .build()
 
             fun processResult(result: ScanResult) {
 
                 val manufacturerToken = result.scanRecord?.getManufacturerSpecificData(0xFFFF)
-                if (manufacturerToken != null && manufacturerToken.size == 12) {
-                    val token = manufacturerToken.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    mainHandler.post { onRelayBeaconFound?.invoke(token, result.rssi) }
+                if (manufacturerToken != null) {
+                    Log.d("PhoneFinderBLE", "Manufacturer payload found: id=0xFFFF, bytes=${manufacturerToken.size}, RSSI=${result.rssi}")
+                    if (manufacturerToken.size == 12) {
+                        val token = manufacturerToken.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                        Log.i("PhoneFinderBLE", "RELAY BEACON DETECTED | tokenLength=${token.length} | RSSI=${result.rssi}")
+                        mainHandler.post { onRelayBeaconFound?.invoke(token, result.rssi) }
+                    } else {
+                        Log.w("PhoneFinderBLE", "Ignoring relay manufacturer payload with unexpected length: ${manufacturerToken.size}")
+                    }
                 }
 
                 val uuids = result.scanRecord?.serviceUuids
@@ -208,6 +215,7 @@ class BleScanner(context: Context) {
             // and token length in processResult().
             scanner.startScan(null, settings, callback)
 
+            Log.i("PhoneFinderBLE", "BLE scan started | relayOnly=$relayOnly | mode=${if (relayOnly) "LOW_LATENCY" else "LOW_POWER"}")
             updateStatus("BLE SCANNING STARTED")
 
         } catch (e: SecurityException) {
