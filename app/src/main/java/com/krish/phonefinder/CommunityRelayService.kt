@@ -218,6 +218,15 @@ class CommunityRelayService : Service() {
                         seenAt = pending.seenAt
                     )
                     sightingQueue.remove(pending.id)
+                    runCatching {
+                        updateDetection(
+                            pending.beaconToken,
+                            Instant.parse(pending.seenAt).toEpochMilli(),
+                            "Uploaded to server successfully"
+                        )
+                    }.onFailure { error ->
+                        Log.w(TAG, "Could not update relay detection status", error)
+                    }
                     Log.d(TAG, "Queued relay sighting uploaded")
                 } catch (error: Exception) {
                     // Keep the item and retry on the next network check.
