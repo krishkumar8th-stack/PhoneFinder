@@ -68,12 +68,16 @@ class CommunityRelayService : Service() {
                 startForeground(NOTIFICATION_ID, notification, serviceTypes)
             } else startForeground(NOTIFICATION_ID, notification)
 
+            Log.i(TAG, "Community Relay service started; preparing BLE scan")
             startQueueWorker()
-            scanner.onRelayBeaconFound = { token, rssi -> handleBeacon(token, rssi) }
+            scanner.onRelayBeaconFound = { token, rssi ->
+                Log.i(TAG, "Relay beacon callback received | RSSI=$rssi")
+                handleBeacon(token, rssi)
+            }
             if (!scanner.isCurrentlyScanning()) {
                 scanner.startScanning(
                     onDeviceFound = { _, _ -> },
-                    onError = { message -> Log.w(TAG, "Relay scan: $message") },
+                    onError = { message -> Log.e(TAG, "Relay scan failed: $message") },
                     relayOnly = true
                 )
             }
@@ -88,7 +92,10 @@ class CommunityRelayService : Service() {
         val detectedAt = System.currentTimeMillis()
         val previous = lastQueuedAt[token] ?: 0L
         if (detectedAt - previous < SIGHTING_COOLDOWN_MS) return
-        if (!hasLocationPermission()) return
+        if (!hasLocationPermission()) {
+            Log.w(TAG, "Beacon detected but location permission is missing")
+            return
+        }
 
         // Rate-limit while the location request is in flight as well.
         lastQueuedAt[token] = detectedAt
@@ -104,6 +111,7 @@ class CommunityRelayService : Service() {
                 scope.launch {
                     try {
                         // Save locally first. A missing network must never discard a sighting.
+                        Log.i(TAG, "Saving offline relay sighting | RSSI=$rssi")
                         sightingQueue.enqueue(
                             beaconToken = token,
                             latitude = location.latitude,
