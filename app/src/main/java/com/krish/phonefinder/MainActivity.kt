@@ -528,8 +528,8 @@ fun PhoneFinderApp() {
 
     fun startTrackingService() {
         coroutineScope.launch {
-            context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
-                .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN).apply()
+            // Keep the server-provisioned BLE identity across Lost Mode sessions.
+            // It is required to advertise the same beacon while offline.
             if (signedInUser != null && registeredDeviceId == null) {
                 runCatching { registerAndSyncCloudData() }
             }
@@ -670,8 +670,9 @@ fun PhoneFinderApp() {
         }
 
         isTracking = false
+        // Preserve the provisioned beacon token; only stop the current Lost Mode session.
         context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
-            .edit().remove(LocationForegroundService.KEY_BEACON_TOKEN).putBoolean("lost_mode_active", false).apply()
+            .edit().putBoolean("lost_mode_active", false).apply()
         locationText = "Tracking stopped"
         registeredDeviceId?.let { deviceId ->
             coroutineScope.launch {
