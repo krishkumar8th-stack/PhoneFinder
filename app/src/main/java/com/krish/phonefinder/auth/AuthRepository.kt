@@ -68,14 +68,25 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
     suspend fun currentUser(): JSONObject? {
         val token = tokenStore.read() ?: return null
         return try {
-            api.currentUser(token)
+            api.currentUser(token).also { response ->
+                response.optJSONObject("user")?.let { tokenStore.saveCachedUser(it.toString()) }
+            }
         } catch (error: java.io.IOException) {
-            if (error.message?.contains("401") == true) tokenStore.clear()
-            throw error
+            // A network outage must not turn a previously authenticated user into a guest.
+            // Keep the encrypted session and restore the last server-confirmed profile.
+            if (error.message?.contains("401") == true || error.message?.contains("unauthorized", true) == true) {
+                tokenStore.clear()
+                null
+            } else {
+                tokenStore.readCachedUser()?.let { JSONObject().put("user", it) }
+            }
         }
     }
 
-    fun logout() = tokenStore.clear()
+    fun logout() {
+        tokenStore.clear()
+        tokenStore.clearCachedUser()
+    }
 
     fun hasSession(): Boolean = tokenStore.read() != null
 
@@ -83,5 +94,6 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
         val token = response.optString("token")
         check(token.isNotBlank()) { "The server did not return a session token." }
         tokenStore.save(token)
+        response.optJSONObject("user")?.let { tokenStore.saveCachedUser(it.toString()) }
     }
 }
