@@ -42,8 +42,37 @@ class SecureTokenStore(context: Context) {
         }
     }
 
+    fun saveCachedUser(userJson: String) {
+        require(userJson.isNotBlank()) { "Cached user cannot be blank." }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val packed = cipher.iv + cipher.doFinal(userJson.toByteArray(Charsets.UTF_8))
+        check(preferences.edit().putString(USER_KEY, Base64.encodeToString(packed, Base64.NO_WRAP)).commit()) {
+            "Unable to save the user profile securely."
+        }
+    }
+
+    fun readCachedUser(): org.json.JSONObject? {
+        val stored = preferences.getString(USER_KEY, null) ?: return null
+        return runCatching {
+            val packed = Base64.decode(stored, Base64.NO_WRAP)
+            require(packed.size > IV_LENGTH) { "Invalid encrypted profile." }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(),
+                GCMParameterSpec(TAG_LENGTH_BITS, packed.copyOfRange(0, IV_LENGTH)))
+            org.json.JSONObject(String(cipher.doFinal(packed.copyOfRange(IV_LENGTH, packed.size)), Charsets.UTF_8))
+        }.getOrElse {
+            clearCachedUser()
+            null
+        }
+    }
+
+    fun clearCachedUser() {
+        preferences.edit().remove(USER_KEY).apply()
+    }
+
     fun clear() {
-        preferences.edit().remove(TOKEN_KEY).apply()
+        preferences.edit().remove(TOKEN_KEY).remove(USER_KEY).apply()
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -62,6 +91,7 @@ class SecureTokenStore(context: Context) {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "phone_finder_session_key"
         private const val TOKEN_KEY = "encrypted_jwt"
+        private const val USER_KEY = "encrypted_cached_user"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_LENGTH = 12
         private const val TAG_LENGTH_BITS = 128
