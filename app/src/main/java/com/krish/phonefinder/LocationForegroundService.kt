@@ -89,7 +89,13 @@ class LocationForegroundService : Service() {
 
         when (intent?.action) {
 
-            ACTION_START -> startTracking()
+            ACTION_START -> {
+                // Accept a token supplied by the activity and persist it before advertising.
+                intent.getStringExtra(KEY_BEACON_TOKEN)?.takeIf { it.isNotBlank() }?.let { token ->
+                    trackingPreferences().edit().putString(KEY_BEACON_TOKEN, token).apply()
+                }
+                startTracking()
+            }
 
             ACTION_STOP -> {
                 stopTracking()
@@ -304,7 +310,9 @@ class LocationForegroundService : Service() {
 
     private fun stopTracking() {
 
-        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).remove(KEY_BEACON_TOKEN).apply()
+        // Do not delete the provisioned beacon identity when Lost Mode is stopped.
+        // The next Lost Mode session may need to start without internet access.
+        trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
         fusedLocationClient.removeLocationUpdates(locationCallback)
         runCatching { bleAdvertiser.stopAdvertising() }
 
