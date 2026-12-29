@@ -23,6 +23,7 @@ fun PhoneFinderAccountScreen(
     email: String,
     onLogout: () -> Unit,
     onChangePassword: (String, String) -> Unit,
+    onSaveSecurityCode: (String) -> Unit,
     onDeleteAccount: (String) -> Unit,
     loading: Boolean = false,
     message: String? = null,
@@ -30,6 +31,7 @@ fun PhoneFinderAccountScreen(
 ) {
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
+    var recoveryCode by remember { mutableStateOf("") }
     var confirmDeletePassword by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -76,6 +78,27 @@ fun PhoneFinderAccountScreen(
             shape = RoundedCornerShape(12.dp)
         ) { Text("Update password") }
 
+        HorizontalDivider(color = Color.White.copy(alpha = .12f))
+        Text("Lost Phone Status security code", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+        Text("This single code works with your account email to check all registered phones.", color = Color(0xFFA3B1C8), fontSize = 11.sp)
+        OutlinedTextField(
+            value = recoveryCode,
+            onValueChange = { recoveryCode = it.filter(Char::isLetterOrDigit).take(12); localMessage = null },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Create / update security code (6–12 characters)") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+        )
+        Button(
+            onClick = {
+                if (recoveryCode.length !in 6..12) localMessage = "Security code must contain 6–12 letters or numbers."
+                else { onSaveSecurityCode(recoveryCode); recoveryCode = "" }
+            },
+            enabled = !loading && recoveryCode.length in 6..12,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) { Text("Save security code") }
         HorizontalDivider(color = Color.White.copy(alpha = .12f))
         Text("Account security", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
