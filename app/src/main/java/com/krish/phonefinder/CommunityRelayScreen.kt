@@ -34,6 +34,7 @@ fun CommunityRelayScreen(
     loading: Boolean,
     message: String?,
     onToggle: (Boolean) -> Unit,
+    onOpenMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -114,6 +115,12 @@ fun CommunityRelayScreen(
                     Text("Signal strength: ${latest.rssi} dBm", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text("Last detected: ${formatRelayTime(latest.detectedAt)}", color = Color(0xFFA3B1C8), fontSize = 12.sp)
                     Text("Status: ${latest.status}", color = Color(0xFF75A7FF), fontSize = 12.sp, lineHeight = 18.sp)
+                    Button(
+                        onClick = onOpenMap,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Show in Map")
+                    }
                 }
             }
         }
