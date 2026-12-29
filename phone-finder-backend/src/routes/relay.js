@@ -37,10 +37,10 @@ router.post("/beacons/:deviceId", async (req, res, next) => {
     const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("+beaconToken");
     if (!device) return res.status(404).json({ message: "Registered device not found." });
     // Rotate the opaque beacon token on every Lost Mode start/session.
-    const previousToken = device.beaconToken;
+    // Keep older sightings linked to this device so its location timeline
+    // survives beacon-token rotation between Lost Mode sessions.
     device.beaconToken = randomBytes(12).toString("hex");
     await device.save();
-    if (previousToken) await RelaySighting.deleteMany({ beaconToken: previousToken });
     res.json({ beaconToken: device.beaconToken });
   } catch (error) { next(error); }
 });
@@ -71,8 +71,8 @@ router.post("/sightings", async (req, res, next) => {
     }).lean();
     if (duplicate) return res.status(200).json({ accepted: true, duplicate: true });
     await RelaySighting.create({
-      beaconToken, relayUserId: req.user._id, latitude, longitude, rssi,
-      accuracyMeters: accuracyMeters ?? null, seenAt: timestamp
+      deviceId: device._id, beaconToken, relayUserId: req.user._id,
+      latitude, longitude, rssi, accuracyMeters: accuracyMeters ?? null, seenAt: timestamp
     });
     res.status(201).json({ accepted: true });
   } catch (error) { next(error); }
@@ -82,11 +82,10 @@ router.get("/sightings/:deviceId", async (req, res, next) => {
   try {
     const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id }).select("+beaconToken");
     if (!device) return res.status(404).json({ message: "Registered device not found." });
-    if (!device.beaconToken) return res.json({ sightings: [] });
-    const lostMode = await LostMode.findOne({ ownerId: req.user._id, deviceId: device._id, isActive: true }).lean();
-    if (!lostMode) return res.json({ sightings: [] });
-    const sightings = await RelaySighting.find({ beaconToken: device.beaconToken })
-      .sort({ seenAt: -1 }).limit(100)
+    // Historical sightings remain visible to the owner even after Lost Mode
+    // is stopped or the beacon token is rotated for a later session.
+    const sightings = await RelaySighting.find({ deviceId: device._id })
+      .sort({ seenAt: -1 }).limit(200)
       .select("latitude longitude accuracyMeters rssi seenAt -_id").lean();
     res.json({ sightings });
   } catch (error) { next(error); }
