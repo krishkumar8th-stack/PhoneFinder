@@ -1381,7 +1381,7 @@ fun PhoneFinderApp() {
                                 authLoading = true
                                 authMessage = null
                                 try {
-                                    val result = authRepository.signup(name, email, password)
+                                    val result = authRepository.signup(name, email, password, securityCode)
                                     val user = result.optJSONObject("user")
                                     if (user != null) {
                                         signedInUser = user
@@ -1472,7 +1472,7 @@ fun PhoneFinderApp() {
                             lostPhoneStatusMessage = null
                             lostPhoneStatusResult = null
                             try {
-                                lostPhoneStatusResult = authRepository.verifyLostPhoneStatus(series, code)
+                                lostPhoneStatusResult = authRepository.verifyLostPhoneStatus(email, code)
                                 verifiedLostPhoneEmail = email
                                 verifiedLostPhoneCode = code
                                 lostPhoneStatusMessage = "Verification successful. Status will refresh automatically."
