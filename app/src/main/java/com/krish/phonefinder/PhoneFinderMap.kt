@@ -708,10 +708,10 @@ fun PhoneFinderMap(
             }
 
             Text(
-                text = if (isTracking) {
-                    "● Location tracking active"
-                } else {
-                    "Map preview"
+                text = when (locationHistory.lastOrNull()?.source) {
+                    "LIVE" -> "● LIVE GPS FEED"
+                    "RELAY" -> "● LAST SEEN VIA RELAY"
+                    else -> if (isTracking) "● Location tracking active" else "Map preview"
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
