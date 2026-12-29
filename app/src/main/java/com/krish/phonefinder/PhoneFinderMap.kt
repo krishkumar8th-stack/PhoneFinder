@@ -38,6 +38,8 @@ import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Polyline
+import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.annotations.Icon
 import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -112,6 +114,14 @@ private fun distanceBetweenMeters(
             kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
     return earthRadius * 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
 }
+
+data class PhoneFinderMapPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val timestamp: Long,
+    val source: String,
+    val accuracyMeters: Double? = null
+)
 
 private data class PlaceResult(
     val name: String,
@@ -204,6 +214,7 @@ fun PhoneFinderMap(
     localLongitude: Double?,
     remoteLatitude: Double?,
     remoteLongitude: Double?,
+    locationHistory: List<PhoneFinderMapPoint> = emptyList(),
     isTracking: Boolean,
     isDark: Boolean,
     isPreview: Boolean = false,
@@ -224,6 +235,7 @@ fun PhoneFinderMap(
     var localMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
     var combinedMarker by remember { mutableStateOf<Marker?>(null) }
+    var historyPolyline by remember { mutableStateOf<Polyline?>(null) }
     var remoteCameraAdjusted by remember { mutableStateOf(false) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
 
@@ -344,6 +356,7 @@ fun PhoneFinderMap(
             localLongitude,
             remoteLatitude,
             remoteLongitude,
+            locationHistory,
             isTracking
         ) {
             val currentMap = map ?: return@LaunchedEffect
@@ -351,6 +364,28 @@ fun PhoneFinderMap(
 
             val hasLocal = localLatitude != null && localLongitude != null
             val hasRemote = remoteLatitude != null && remoteLongitude != null
+            historyPolyline?.let { currentMap.removePolyline(it) }
+            historyPolyline = null
+            val orderedHistory = locationHistory
+                .filter { it.latitude.isFinite() && it.longitude.isFinite() &&
+                    it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
+                .sortedBy { it.timestamp }
+            if (orderedHistory.size >= 2) {
+                val routePoints = orderedHistory.map { LatLng(it.latitude, it.longitude) }
+                historyPolyline = currentMap.addPolyline(
+                    PolylineOptions()
+                        .addAll(routePoints)
+                        .color(AndroidColor.rgb(255, 170, 45))
+                        .width(4f)
+                        .alpha(0.88f)
+                )
+            }
+            val latestHistoryPoint = orderedHistory.lastOrNull()
+            val latestSourceLabel = when (latestHistoryPoint?.source) {
+                "LIVE" -> "Direct GPS from Lost Phone"
+                "RELAY" -> "Approximate location reported by a nearby finder"
+                else -> "Location received through Phone Finder"
+            }
             val phonesAreTogether = hasLocal && hasRemote &&
                     distanceBetweenMeters(
                         localLatitude!!, localLongitude!!,
@@ -403,8 +438,8 @@ fun PhoneFinderMap(
                         remoteMarker = currentMap.addMarker(
                             MarkerOptions()
                                 .position(position)
-                                .title("Connected Phone")
-                                .snippet("Location received through BLE")
+                                .title("Lost Phone — latest location")
+                                .snippet(latestSourceLabel)
                                 .icon(remoteMarkerIcon)
                         )
                     } else {
@@ -762,8 +797,14 @@ fun PhoneFinderMap(
                 )
 
                 Text(
-                    "● Connected Phone",
+                    "● Lost Phone",
                     color = Color(0xFF80E0A0),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "━ Path",
+                    color = Color(0xFFFFB347),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
