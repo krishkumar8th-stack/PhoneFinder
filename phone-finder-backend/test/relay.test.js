@@ -46,10 +46,11 @@ test("device beacon token is hidden from normal query projections", () => {
 });
 
 
-test("registered devices have unique-series and private recovery-code schema fields", () => {
+test("registered devices have unique-series and private recovery-code schema fields", async () => {
   assert.equal(Device.schema.path("seriesId").options.unique, true);
   assert.equal(Device.schema.path("seriesId").options.sparse, true);
   assert.equal(Device.schema.path("securityCodeHash").options.select, false);
   const device = new Device({ ownerId: new mongoose.Types.ObjectId(), deviceKey: "android-device-key-123", deviceName: "Test phone" });
+  await device.validate();
   assert.match(device.seriesId, /^PFS-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
 });
