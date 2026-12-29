@@ -12,6 +12,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Small REST client. Call from a coroutine; network work runs on IO. */
+class HttpStatusException(val statusCode: Int, message: String) : IOException(message)
+
 class AuthApi(
     private val baseUrl: String = BuildConfig.PHONE_FINDER_API_BASE_URL,
     private val client: OkHttpClient = defaultClient()
@@ -126,7 +128,10 @@ class AuthApi(
             val body = result.body?.string().orEmpty()
             val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
             if (!result.isSuccessful) {
-                throw IOException(json.optString("message").ifBlank { "Request failed (${result.code})." })
+                throw HttpStatusException(
+                    result.code,
+                    json.optString("message").ifBlank { "Request failed (${result.code})." }
+                )
             }
             return json
         }
