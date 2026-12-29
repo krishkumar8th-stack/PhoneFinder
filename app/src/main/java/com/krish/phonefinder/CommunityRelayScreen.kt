@@ -34,7 +34,7 @@ fun CommunityRelayScreen(
     loading: Boolean,
     message: String?,
     onToggle: (Boolean) -> Unit,
-    onOpenMap: () -> Unit,
+    onOpenMap: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -103,23 +103,34 @@ fun CommunityRelayScreen(
                     }
                 }
 
-                val latest = detections.firstOrNull()
-                if (latest == null) {
+                if (detections.isEmpty()) {
                     Text(
                         if (enabled) "No Phone Finder signal detected yet. Keep Bluetooth on and bring the Lost Mode phone nearby."
                         else "Enable Community Relay to start detecting nearby lost-phone signals.",
                         color = Color(0xFFA3B1C8), fontSize = 12.sp, lineHeight = 18.sp
                     )
                 } else {
-                    Text("LOST PHONE SIGNAL FOUND", color = Color(0xFF45D6A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Signal strength: ${latest.rssi} dBm", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Last detected: ${formatRelayTime(latest.detectedAt)}", color = Color(0xFFA3B1C8), fontSize = 12.sp)
-                    Text("Status: ${latest.status}", color = Color(0xFF75A7FF), fontSize = 12.sp, lineHeight = 18.sp)
-                    Button(
-                        onClick = onOpenMap,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Show in Map")
+                    val phones = detections
+                        .groupBy { it.deviceKey.ifBlank { it.token } }
+                        .values
+                        .map { records -> records.maxByOrNull { it.detectedAt }!! to records.size }
+                        .sortedByDescending { it.first.detectedAt }
+
+                    phones.forEachIndexed { index, (latest, count) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("LOST PHONE ${index + 1}", color = Color(0xFF45D6A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Signal strength: ${latest.rssi} dBm", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Last detected: ${formatRelayTime(latest.detectedAt)}", color = Color(0xFFA3B1C8), fontSize = 12.sp)
+                            Text("Detections: $count", color = Color(0xFFA3B1C8), fontSize = 12.sp)
+                            Text("Status: ${latest.status}", color = Color(0xFF75A7FF), fontSize = 12.sp, lineHeight = 18.sp)
+                            Button(
+                                onClick = { onOpenMap(latest.deviceKey.ifBlank { latest.token }) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Show this phone in Map")
+                            }
+                        }
+                        if (index != phones.lastIndex) HorizontalDivider(color = Color(0xFF293449))
                     }
                 }
             }
