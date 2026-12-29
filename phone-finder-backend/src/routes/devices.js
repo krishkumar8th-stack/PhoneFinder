@@ -1,4 +1,5 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import Device from "../models/Device.js";
 import RelaySighting from "../models/RelaySighting.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -30,7 +31,7 @@ router.post("/register", async (req, res, next) => {
       }, $setOnInsert: { ownerId: req.user._id, deviceKey, platform: "android", createdAt: new Date() } },
       { new: true, upsert: true, runValidators: true }
     );
-    res.status(200).json({ device });
+    res.status(200).json({ device: { _id: device._id, deviceName: device.deviceName, seriesId: device.seriesId, lastSeen: device.lastSeen } });
   } catch (error) { next(error); }
 });
 
