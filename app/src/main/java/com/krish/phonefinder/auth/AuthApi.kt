@@ -20,8 +20,8 @@ class AuthApi(
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun signup(name: String, email: String, password: String) =
-        post("api/auth/signup", JSONObject().put("name", name).put("email", email).put("password", password))
+    suspend fun signup(name: String, email: String, password: String, securityCode: String) =
+        post("api/auth/signup", JSONObject().put("name", name).put("email", email).put("password", password).put("securityCode", securityCode))
 
     suspend fun login(email: String, password: String) =
         post("api/auth/login", JSONObject().put("email", email).put("password", password))
@@ -32,11 +32,11 @@ class AuthApi(
     suspend fun getMyStatus(token: String): JSONObject =
         authorized("api/lost-phone-status/my", token, "GET")
 
-    suspend fun setRecoverySecurityCode(token: String, deviceId: String, securityCode: String): JSONObject =
-        authorized("api/lost-phone-status/$deviceId/security-code", token, "PUT", JSONObject().put("securityCode", securityCode))
+    suspend fun setRecoverySecurityCode(token: String, securityCode: String): JSONObject =
+        authorized("api/lost-phone-status/security-code", token, "PUT", JSONObject().put("securityCode", securityCode))
 
-    suspend fun verifyLostPhoneStatus(seriesId: String, securityCode: String): JSONObject =
-        post("api/lost-phone-status/verify", JSONObject().put("seriesId", seriesId).put("securityCode", securityCode))
+    suspend fun verifyLostPhoneStatus(email: String, securityCode: String): JSONObject =
+        post("api/lost-phone-status/verify", JSONObject().put("email", email).put("securityCode", securityCode))
 
     suspend fun deleteDevice(token: String, deviceId: String): JSONObject =
         authorized("api/devices/$deviceId", token, "DELETE", JSONObject())
