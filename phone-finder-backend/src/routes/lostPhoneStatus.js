@@ -14,15 +14,32 @@ router.get("/my", requireAuth, async (req, res, next) => {
       .sort({ lastSeen: -1 })
       .select("deviceName manufacturer model seriesId lastSeen securityCodeHash")
       .lean();
-    res.json({ devices: devices.map(device => ({
-      deviceId: device._id,
-      deviceName: device.deviceName,
-      manufacturer: device.manufacturer,
-      model: device.model,
-      seriesId: device.seriesId,
-      lastSeen: device.lastSeen,
-      securityCodeSet: Boolean(device.securityCodeHash)
-    })) });
+    const statusDevices = await Promise.all(devices.map(async device => {
+      const [lostMode, latestDirectLocation, latestRelaySighting, directCount, relayCount] = await Promise.all([
+        LostMode.findOne({ deviceId: device._id, ownerId: req.user._id }).select("isActive").lean(),
+        Location.findOne({ deviceId: device._id, ownerId: req.user._id, source: "lost_mode" })
+          .sort({ recordedAt: -1 }).select("latitude longitude recordedAt").lean(),
+        RelaySighting.findOne({ deviceId: device._id })
+          .sort({ seenAt: -1 }).select("latitude longitude accuracyMeters rssi seenAt").lean(),
+        Location.countDocuments({ deviceId: device._id, ownerId: req.user._id, source: "lost_mode" }),
+        RelaySighting.countDocuments({ deviceId: device._id })
+      ]);
+      return {
+        deviceId: device._id,
+        deviceName: device.deviceName,
+        manufacturer: device.manufacturer,
+        model: device.model,
+        seriesId: device.seriesId,
+        lastSeen: device.lastSeen,
+        securityCodeSet: Boolean(device.securityCodeHash),
+        lostModeActive: Boolean(lostMode?.isActive),
+        latestDirectLocation,
+        latestRelaySighting,
+        directLocationCount: directCount,
+        relaySightingCount: relayCount
+      };
+    }));
+    res.json({ devices: statusDevices });
   } catch (error) { next(error); }
 });
 
