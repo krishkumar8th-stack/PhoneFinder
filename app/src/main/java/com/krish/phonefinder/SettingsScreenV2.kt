@@ -77,7 +77,7 @@ fun SettingsScreenV2(
         SettingsGroup("Recovery status", card, outline, ink, muted) {
             SettingsAction("My Status", "View recovery details for your signed-in account", "⌖", onOpenMyStatus, ink, muted)
             HorizontalDivider(color = outline)
-            SettingsAction("Lost Phone Status", "Check a phone using its Series ID and security code", "◎", onOpenLostPhoneStatus, ink, muted)
+            SettingsAction("Lost Phone Status", "Check phones using account email and security code", "◎", onOpenLostPhoneStatus, ink, muted)
         }
         SettingsGroup("Security", card, outline, ink, muted) {
             SettingsAction("Anti-Theft Security Center", "Review device protection and system restriction availability", "盾", onOpenSecurityCenter, ink, muted)
