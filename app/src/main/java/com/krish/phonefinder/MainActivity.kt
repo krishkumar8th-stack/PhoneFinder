@@ -1416,6 +1416,7 @@ fun PhoneFinderApp() {
                 )
             }
 
+            // Account-level recovery code is managed from the signed-in Account screen.
             // MY STATUS: account-authenticated recovery dashboard
             else if (selectedTab == "My Status") {
                 MyStatusScreen(
