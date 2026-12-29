@@ -444,7 +444,11 @@ fun PhoneFinderMap(
                         )
                     } else {
                         remoteMarker?.position = position
+                        remoteMarker?.snippet = latestSourceLabel
                     }
+                } else {
+                    remoteMarker?.let { currentMap.removeMarker(it) }
+                    remoteMarker = null
                 }
             }
 
