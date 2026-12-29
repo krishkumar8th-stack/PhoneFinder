@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Looper
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -69,7 +71,7 @@ class LocationForegroundService : Service() {
                         // live feed continues even when MainActivity is not visible.
                         val deviceId = trackingPreferences()
                             .getString(KEY_REGISTERED_DEVICE_ID, null)
-                        if (!deviceId.isNullOrBlank()) {
+                        if (!deviceId.isNullOrBlank() && hasValidatedInternet()) {
                             runCatching {
                                 AuthRepository(applicationContext).uploadLocation(
                                     deviceId,
@@ -360,6 +362,14 @@ class LocationForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? {
         return null
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun trackingPreferences() =
