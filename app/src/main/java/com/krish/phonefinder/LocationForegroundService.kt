@@ -65,8 +65,26 @@ class LocationForegroundService : Service() {
                             )
                         )
 
+                        // Upload direct Lost Mode GPS from the foreground service so
+                        // live feed continues even when MainActivity is not visible.
+                        val deviceId = trackingPreferences()
+                            .getString(KEY_REGISTERED_DEVICE_ID, null)
+                        if (!deviceId.isNullOrBlank()) {
+                            runCatching {
+                                AuthRepository(applicationContext).uploadLocation(
+                                    deviceId,
+                                    location.latitude,
+                                    location.longitude,
+                                    "lost_mode"
+                                )
+                            }.onFailure { error ->
+                                // If offline, the next GPS sample will retry automatically.
+                                Log.w(TAG, "Live cloud location upload deferred: ${error.message}")
+                            }
+                        }
+
                         // Never write precise user coordinates to Logcat.
-                        Log.d(TAG, "Location sample saved locally")
+                        Log.d(TAG, "Location sample saved locally and cloud sync attempted")
 
                     } catch (e: Exception) {
                         Log.e(TAG, "Database save failed", e)
