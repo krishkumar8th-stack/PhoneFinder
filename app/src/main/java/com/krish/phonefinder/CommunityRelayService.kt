@@ -20,6 +20,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.krish.phonefinder.auth.AuthRepository
+import com.krish.phonefinder.auth.HttpStatusException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -248,8 +249,43 @@ class CommunityRelayService : Service() {
                         Log.w(TAG, "Could not update relay detection status", error)
                     }
                     Log.d(TAG, "Queued relay sighting uploaded")
+                } catch (error: HttpStatusException) {
+                    when (error.statusCode) {
+                        400, 404, 409, 410, 422 -> {
+                            // A stale/invalid beacon or expired timestamp can poison the
+                            // head of the queue. Drop only this permanently rejected item
+                            // so later valid sightings from this phone can still upload.
+                            sightingQueue.remove(pending.id)
+                            updateDetection(
+                                pending.beaconToken,
+                                Instant.parse(pending.seenAt).toEpochMilli(),
+                                "Upload skipped by server: ${error.message}"
+                            )
+                            Log.w(TAG, "Discarded permanently rejected relay sighting (HTTP ${error.statusCode}): ${error.message}")
+                            continue
+                        }
+                        401, 403 -> {
+                            // Authentication or relay opt-in needs user action; preserve the queue.
+                            updateDetection(
+                                pending.beaconToken,
+                                Instant.parse(pending.seenAt).toEpochMilli(),
+                                "Upload paused: ${error.message}"
+                            )
+                            Log.w(TAG, "Relay upload needs account/opt-in action: ${error.message}")
+                            break
+                        }
+                        else -> {
+                            updateDetection(
+                                pending.beaconToken,
+                                Instant.parse(pending.seenAt).toEpochMilli(),
+                                "Upload retry pending: ${error.message}"
+                            )
+                            Log.w(TAG, "Relay upload deferred (HTTP ${error.statusCode}); sighting remains queued: ${error.message}")
+                            break
+                        }
+                    }
                 } catch (error: Exception) {
-                    // Keep the item and retry on the next network check.
+                    // Network and unexpected failures stay queued for the next retry.
                     Log.w(TAG, "Relay upload deferred; sighting remains queued: ${error.message}")
                     break
                 }
