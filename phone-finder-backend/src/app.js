@@ -41,7 +41,7 @@ app.use("/api/devices", cloudApiLimiter, deviceRoutes);
 app.use("/api/locations", cloudApiLimiter, locationRoutes);
 app.use("/api/lost-mode", cloudApiLimiter, lostModeRoutes);
 app.use("/api/relay", rateLimit({ windowMs: 15 * 60 * 1000, limit: 90, standardHeaders: "draft-7", legacyHeaders: false }), relayRoutes);
-app.use("/api/lost-phone-status", cloudApiLimiter, lostPhoneStatusRoutes);
+app.use("/api/lost-phone-status", lostPhoneStatusRoutes);
 
 app.use((req, res) => res.status(404).json({ message: "Route not found." }));
 app.use((error, _req, res, _next) => {
