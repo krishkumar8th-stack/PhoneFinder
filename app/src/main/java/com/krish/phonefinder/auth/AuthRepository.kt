@@ -7,8 +7,8 @@ import org.json.JSONObject
 class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
     private val tokenStore = SecureTokenStore(context)
 
-    suspend fun signup(name: String, email: String, password: String): JSONObject =
-        api.signup(name, email, password).also(::persistSession)
+    suspend fun signup(name: String, email: String, password: String, securityCode: String): JSONObject =
+        api.signup(name, email, password, securityCode).also(::persistSession)
 
     suspend fun login(email: String, password: String): JSONObject =
         api.login(email, password).also(::persistSession)
@@ -18,11 +18,11 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun getMyStatus(): JSONObject = api.getMyStatus(requireToken())
 
-    suspend fun setRecoverySecurityCode(deviceId: String, securityCode: String): JSONObject =
-        api.setRecoverySecurityCode(requireToken(), deviceId, securityCode)
+    suspend fun setRecoverySecurityCode(securityCode: String): JSONObject =
+        api.setRecoverySecurityCode(requireToken(), securityCode)
 
-    suspend fun verifyLostPhoneStatus(seriesId: String, securityCode: String): JSONObject =
-        api.verifyLostPhoneStatus(seriesId, securityCode)
+    suspend fun verifyLostPhoneStatus(email: String, securityCode: String): JSONObject =
+        api.verifyLostPhoneStatus(email, securityCode)
 
     suspend fun deleteDevice(deviceId: String): JSONObject = api.deleteDevice(requireToken(), deviceId)
 
