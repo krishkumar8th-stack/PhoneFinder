@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import Device from "../src/models/Device.js";
+import User from "../src/models/User.js";
 import RelayPreference from "../src/models/RelayPreference.js";
 import RelaySighting from "../src/models/RelaySighting.js";
 
