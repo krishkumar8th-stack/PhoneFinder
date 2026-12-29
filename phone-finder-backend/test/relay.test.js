@@ -12,6 +12,7 @@ test("community relay is disabled by default", () => {
 
 test("relay sighting schema accepts valid bounded location and signal data", async () => {
   const sighting = new RelaySighting({
+    deviceId: new mongoose.Types.ObjectId(),
     beaconToken: "0123456789abcdef01234567",
     relayUserId: new mongoose.Types.ObjectId(),
     latitude: 28.6139,
@@ -25,6 +26,7 @@ test("relay sighting schema accepts valid bounded location and signal data", asy
 
 test("relay sighting rejects invalid coordinates and RSSI", async () => {
   const sighting = new RelaySighting({
+    deviceId: new mongoose.Types.ObjectId(),
     beaconToken: "0123456789abcdef01234567",
     relayUserId: new mongoose.Types.ObjectId(),
     latitude: 120,
