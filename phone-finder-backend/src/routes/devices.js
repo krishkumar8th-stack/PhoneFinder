@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomBytes } from "node:crypto";
 import Device from "../models/Device.js";
 import RelaySighting from "../models/RelaySighting.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -27,7 +28,7 @@ router.post("/register", async (req, res, next) => {
         manufacturer: String(req.body.manufacturer || "").trim().slice(0, 80),
         model: String(req.body.model || "").trim().slice(0, 80),
         lastSeen: new Date()
-      }, $setOnInsert: { ownerId: req.user._id, deviceKey, platform: "android", createdAt: new Date() } },
+      }, $setOnInsert: { ownerId: req.user._id, deviceKey, platform: "android", seriesId: `PFS-${randomBytes(6).toString("hex").toUpperCase().match(/.{4}/g).join("-")}`, createdAt: new Date() } },
       { new: true, upsert: true, runValidators: true }
     );
     res.status(200).json({ device: { _id: device._id, deviceName: device.deviceName, seriesId: device.seriesId, lastSeen: device.lastSeen } });
