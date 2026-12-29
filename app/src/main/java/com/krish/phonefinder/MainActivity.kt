@@ -284,15 +284,7 @@ fun PhoneFinderApp() {
         selectedTab = if (selectedTab == "Security Center") "Settings" else "Home"
     }
 
-    // Cloud GPS history is uploaded only while the user has explicitly enabled Lost Mode.
-    LaunchedEffect(savedLocations.firstOrNull()?.timestamp, isTracking, registeredDeviceId) {
-        val latest = savedLocations.firstOrNull()
-        val deviceId = registeredDeviceId
-        if (isTracking && latest != null && deviceId != null && signedInUser != null) {
-            runCatching { authRepository.uploadLocation(deviceId, latest.latitude, latest.longitude, "lost_mode") }
-                .onFailure { android.util.Log.w("PhoneFinder", "Cloud location upload failed", it) }
-        }
-    }
+    // Live Lost Mode GPS uploads are handled by LocationForegroundService, including in background.
 
     // Build one timeline from direct Lost Mode GPS and Community Relay sightings.
     // Relay coordinates are the finder phone's position at detection time, so they
