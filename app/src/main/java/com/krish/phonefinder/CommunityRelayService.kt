@@ -125,7 +125,14 @@ class CommunityRelayService : Service() {
                             rssi = rssi,
                             seenAt = Instant.ofEpochMilli(detectedAt).toString()
                         )
-                        updateDetection(token, detectedAt, "Saved on this phone — waiting for internet")
+                        updateDetection(
+                            token,
+                            detectedAt,
+                            "Saved on this phone — waiting for internet",
+                            location.latitude,
+                            location.longitude,
+                            location.accuracy
+                        )
                         flushPendingSightings()
                     } catch (error: Exception) {
                         Log.e(TAG, "Could not queue relay sighting", error)
@@ -159,7 +166,14 @@ class CommunityRelayService : Service() {
         prefs.edit().putString(DETECTION_KEY, updated.toString()).apply()
     }
 
-    private fun updateDetection(token: String, detectedAt: Long, status: String) {
+    private fun updateDetection(
+        token: String,
+        detectedAt: Long,
+        status: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        accuracyMeters: Float? = null
+    ) {
         val prefs = getSharedPreferences(DETECTION_PREFS, MODE_PRIVATE)
         val items = runCatching {
             org.json.JSONArray(prefs.getString(DETECTION_KEY, "[]") ?: "[]")
@@ -169,6 +183,11 @@ class CommunityRelayService : Service() {
             val item = items.optJSONObject(i) ?: continue
             if (item.optString("deviceKey", item.optString("token")) == token && item.optLong("detectedAt") == detectedAt) {
                 item.put("status", status)
+                if (latitude != null && longitude != null) {
+                    item.put("latitude", latitude)
+                    item.put("longitude", longitude)
+                    if (accuracyMeters != null) item.put("accuracyMeters", accuracyMeters.toDouble())
+                }
                 break
             }
         }
