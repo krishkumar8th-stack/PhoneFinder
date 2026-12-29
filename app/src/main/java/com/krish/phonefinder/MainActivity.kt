@@ -1320,6 +1320,7 @@ fun PhoneFinderApp() {
                     loading = relayLoading,
                     message = relayMessage,
                     onToggle = { setCommunityRelay(it) },
+                    onOpenMap = { selectedTab = "Map" },
                     modifier = Modifier.padding(padding)
                 )
             }
