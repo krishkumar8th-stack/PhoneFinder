@@ -52,6 +52,14 @@ fun MyStatusScreen(
                     Text("Unique Series ID", color = muted, fontSize = 11.sp)
                     Text(device.optString("seriesId", "Generating…"), color = Color(0xFF45D6A5), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(if (device.optBoolean("securityCodeSet")) "Security code is set" else "Set a security code to enable Lost Phone Status lookup.", color = muted, fontSize = 11.sp)
+                    Text(if (device.optBoolean("lostModeActive")) "Lost Mode: ACTIVE" else "Lost Mode: OFF", color = if (device.optBoolean("lostModeActive")) Color(0xFF45D6A5) else muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Direct GPS updates: ${device.optInt("directLocationCount")}  •  Relay sightings: ${device.optInt("relaySightingCount")}", color = muted, fontSize = 11.sp)
+                    device.optJSONObject("latestDirectLocation")?.let { latest ->
+                        Text("Latest direct GPS: ${latest.optDouble("latitude")}, ${latest.optDouble("longitude")}", color = muted, fontSize = 10.sp)
+                    }
+                    device.optJSONObject("latestRelaySighting")?.let { latest ->
+                        Text("Latest finder detection (approx.): ${latest.optDouble("latitude")}, ${latest.optDouble("longitude")}", color = muted, fontSize = 10.sp)
+                    }
                     OutlinedTextField(
                         value = codes[id].orEmpty(),
                         onValueChange = { codes[id] = it.take(12) },
