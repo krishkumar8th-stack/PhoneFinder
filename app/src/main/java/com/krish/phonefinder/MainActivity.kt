@@ -220,6 +220,8 @@ fun PhoneFinderApp() {
         mutableStateOf<List<PhoneFinderMapPoint>>(emptyList())
     }
 
+    var selectedRelayToken by remember { mutableStateOf<String?>(null) }
+
     var isTracking by remember {
         mutableStateOf(
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
@@ -289,9 +291,45 @@ fun PhoneFinderApp() {
     // Build one timeline from direct Lost Mode GPS and Community Relay sightings.
     // Relay coordinates are the finder phone's position at detection time, so they
     // are displayed as approximate detection locations rather than exact lost-phone GPS.
-    LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, signedInUser) {
+    LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, signedInUser, selectedRelayToken) {
         val deviceId = selectedCloudDeviceId ?: registeredDeviceId
-        if (signedInUser != null && deviceId != null &&
+        if (selectedTab == "Map" && selectedRelayToken != null) {
+            mapLocationHistory = emptyList()
+            remoteLatitude = null
+            remoteLongitude = null
+            while (true) {
+                val token = selectedRelayToken
+                if (token != null) {
+                    val prefs = context.getSharedPreferences("phone_finder_relay_detection_history", Context.MODE_PRIVATE)
+                    val records = runCatching {
+                        org.json.JSONArray(prefs.getString("detections", "[]") ?: "[]")
+                    }.getOrElse { org.json.JSONArray() }
+                    val points = mutableListOf<PhoneFinderMapPoint>()
+                    for (index in 0 until records.length()) {
+                        val item = records.optJSONObject(index) ?: continue
+                        if (item.optString("deviceKey", item.optString("token")) != token) continue
+                        val lat = item.optDouble("latitude", Double.NaN)
+                        val lon = item.optDouble("longitude", Double.NaN)
+                        val timestamp = item.optLong("detectedAt")
+                        val accuracy = item.optDouble("accuracyMeters", Double.NaN).takeIf { it.isFinite() }
+                        if (lat.isFinite() && lon.isFinite() && timestamp > 0L) {
+                            points.add(PhoneFinderMapPoint(lat, lon, timestamp, "RELAY", accuracy))
+                        }
+                    }
+                    val ordered = points.distinctBy { "${it.timestamp}:${it.latitude}:${it.longitude}" }
+                        .sortedBy { it.timestamp }.takeLast(200)
+                    mapLocationHistory = ordered
+                    ordered.lastOrNull()?.let { latest ->
+                        remoteLatitude = latest.latitude
+                        remoteLongitude = latest.longitude
+                    } ?: run {
+                        remoteLatitude = null
+                        remoteLongitude = null
+                    }
+                }
+                delay(5_000L)
+            }
+        } else if (signedInUser != null && deviceId != null &&
             (selectedTab == "Map" || selectedTab == "Lost Mode")) {
             mapLocationHistory = emptyList()
             remoteLatitude = null
@@ -932,6 +970,7 @@ fun PhoneFinderApp() {
                             selected = selectedTab == label,
 
                             onClick = {
+                                if (label == "Map") selectedRelayToken = null
                                 selectedTab = label
                             },
 
@@ -1320,7 +1359,10 @@ fun PhoneFinderApp() {
                     loading = relayLoading,
                     message = relayMessage,
                     onToggle = { setCommunityRelay(it) },
-                    onOpenMap = { selectedTab = "Map" },
+                    onOpenMap = { token ->
+                        selectedRelayToken = token
+                        selectedTab = "Map"
+                    },
                     modifier = Modifier.padding(padding)
                 )
             }
