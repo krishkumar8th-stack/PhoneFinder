@@ -1,5 +1,4 @@
 import { Router } from "express";
-import bcrypt from "bcryptjs";
 import Device from "../models/Device.js";
 import RelaySighting from "../models/RelaySighting.js";
 import { requireAuth } from "../middleware/auth.js";
