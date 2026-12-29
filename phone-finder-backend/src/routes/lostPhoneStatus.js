@@ -90,7 +90,17 @@ router.post("/verify", async (req, res, next) => {
         latestRelaySighting: sightings[0] || null
       };
     }));
-    res.json({ account: { email: user.email }, devices: statusDevices });
+    const locations = statusDevices.flatMap(item => item.locations).sort((a, b) => new Date(a.recordedAt) - new Date(b.recordedAt)).slice(-200);
+    const sightings = statusDevices.flatMap(item => item.sightings).sort((a, b) => new Date(a.seenAt) - new Date(b.seenAt)).slice(-200);
+    res.json({
+      account: { email: user.email },
+      deviceCount: statusDevices.length,
+      devices: statusDevices,
+      device: { deviceName: statusDevices.length === 1 ? statusDevices[0].deviceName : String(statusDevices.length) + " registered phones" },
+      lostModeActive: statusDevices.some(item => item.lostModeActive),
+      locations,
+      sightings
+    });
   } catch (error) { next(error); }
 });
 
