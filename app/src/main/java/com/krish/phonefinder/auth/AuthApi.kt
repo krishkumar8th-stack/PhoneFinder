@@ -29,6 +29,15 @@ class AuthApi(
 
     suspend fun getDevices(token: String): JSONObject = authorized("api/devices", token, "GET")
 
+    suspend fun getMyStatus(token: String): JSONObject =
+        authorized("api/lost-phone-status/my", token, "GET")
+
+    suspend fun setRecoverySecurityCode(token: String, deviceId: String, securityCode: String): JSONObject =
+        authorized("api/lost-phone-status/$deviceId/security-code", token, "PUT", JSONObject().put("securityCode", securityCode))
+
+    suspend fun verifyLostPhoneStatus(seriesId: String, securityCode: String): JSONObject =
+        post("api/lost-phone-status/verify", JSONObject().put("seriesId", seriesId).put("securityCode", securityCode))
+
     suspend fun deleteDevice(token: String, deviceId: String): JSONObject =
         authorized("api/devices/$deviceId", token, "DELETE", JSONObject())
 
