@@ -1,5 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
+import User from "../models/User.js";
 import Device from "../models/Device.js";
 import LostMode from "../models/LostMode.js";
 import Location from "../models/Location.js";
@@ -10,9 +11,10 @@ const router = Router();
 
 router.get("/my", requireAuth, async (req, res, next) => {
   try {
+    const account = await User.findById(req.user._id).select("+securityCodeHash").lean();
     const devices = await Device.find({ ownerId: req.user._id })
       .sort({ lastSeen: -1 })
-      .select("deviceName manufacturer model seriesId lastSeen securityCodeHash")
+      .select("deviceName manufacturer model lastSeen")
       .lean();
     const statusDevices = await Promise.all(devices.map(async device => {
       const [lostMode, latestDirectLocation, latestRelaySighting, directCount, relayCount] = await Promise.all([
@@ -29,9 +31,7 @@ router.get("/my", requireAuth, async (req, res, next) => {
         deviceName: device.deviceName,
         manufacturer: device.manufacturer,
         model: device.model,
-        seriesId: device.seriesId,
         lastSeen: device.lastSeen,
-        securityCodeSet: Boolean(device.securityCodeHash),
         lostModeActive: Boolean(lostMode?.isActive),
         latestDirectLocation,
         latestRelaySighting,
@@ -39,54 +39,58 @@ router.get("/my", requireAuth, async (req, res, next) => {
         relaySightingCount: relayCount
       };
     }));
-    res.json({ devices: statusDevices });
+    res.json({ account: { email: req.user.email, securityCodeSet: Boolean(account?.securityCodeHash) }, devices: statusDevices });
   } catch (error) { next(error); }
 });
 
-router.put("/:deviceId/security-code", requireAuth, async (req, res, next) => {
+router.put("/security-code", requireAuth, async (req, res, next) => {
   try {
     const securityCode = req.body.securityCode;
     if (typeof securityCode !== "string" || !/^[A-Za-z0-9]{6,12}$/.test(securityCode)) {
       return res.status(400).json({ message: "Security code must be 6–12 letters or numbers." });
     }
-    const device = await Device.findOne({ _id: req.params.deviceId, ownerId: req.user._id });
-    if (!device) return res.status(404).json({ message: "Registered phone not found." });
-    device.securityCodeHash = await bcrypt.hash(securityCode, 12);
-    await device.save();
-    res.json({ message: "Lost Phone Status security code saved.", securityCodeSet: true });
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: "Account not found." });
+    user.securityCodeHash = await bcrypt.hash(securityCode, 12);
+    await user.save();
+    res.json({ message: "Account recovery security code saved.", securityCodeSet: true });
   } catch (error) { next(error); }
 });
 
 router.post("/verify", async (req, res, next) => {
   try {
-    const seriesId = String(req.body.seriesId || "").trim().toUpperCase();
+    const email = String(req.body.email || "").trim().toLowerCase();
     const securityCode = req.body.securityCode;
-    if (!/^PFS-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/.test(seriesId) ||
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
         typeof securityCode !== "string" || securityCode.length < 6 || securityCode.length > 12) {
-      return res.status(400).json({ message: "Enter a valid Series ID and security code." });
+      return res.status(400).json({ message: "Enter a valid account email and security code." });
     }
-    const device = await Device.findOne({ seriesId }).select("+securityCodeHash");
-    if (!device || !device.securityCodeHash ||
-        !(await bcrypt.compare(securityCode, device.securityCodeHash))) {
-      return res.status(401).json({ message: "Series ID or security code is incorrect." });
+    const user = await User.findOne({ email }).select("+securityCodeHash");
+    if (!user || !user.securityCodeHash || !(await bcrypt.compare(securityCode, user.securityCodeHash))) {
+      return res.status(401).json({ message: "Email or security code is incorrect." });
     }
-    const [lostMode, locations, sightings] = await Promise.all([
-      LostMode.findOne({ deviceId: device._id, ownerId: device.ownerId }).lean(),
-      Location.find({ deviceId: device._id, ownerId: device.ownerId, source: "lost_mode" })
-        .sort({ recordedAt: -1 }).limit(200)
-        .select("latitude longitude recordedAt source -_id").lean(),
-      RelaySighting.find({ deviceId: device._id })
-        .sort({ seenAt: -1 }).limit(200)
-        .select("latitude longitude accuracyMeters rssi seenAt -_id").lean()
-    ]);
-    res.json({
-      device: { deviceName: device.deviceName, seriesId: device.seriesId },
-      lostModeActive: Boolean(lostMode?.isActive),
-      locations,
-      sightings,
-      latestDirectLocation: locations[0] || null,
-      latestRelaySighting: sightings[0] || null
-    });
+    const devices = await Device.find({ ownerId: user._id }).select("deviceName manufacturer model lastSeen").lean();
+    const statusDevices = await Promise.all(devices.map(async device => {
+      const [lostMode, locations, sightings] = await Promise.all([
+        LostMode.findOne({ deviceId: device._id, ownerId: user._id }).lean(),
+        Location.find({ deviceId: device._id, ownerId: user._id, source: "lost_mode" })
+          .sort({ recordedAt: -1 }).limit(200)
+          .select("latitude longitude recordedAt source -_id").lean(),
+        RelaySighting.find({ deviceId: device._id })
+          .sort({ seenAt: -1 }).limit(200)
+          .select("latitude longitude accuracyMeters rssi seenAt -_id").lean()
+      ]);
+      return {
+        deviceId: device._id,
+        deviceName: device.deviceName,
+        lostModeActive: Boolean(lostMode?.isActive),
+        locations,
+        sightings,
+        latestDirectLocation: locations[0] || null,
+        latestRelaySighting: sightings[0] || null
+      };
+    }));
+    res.json({ account: { email: user.email }, devices: statusDevices });
   } catch (error) { next(error); }
 });
 
