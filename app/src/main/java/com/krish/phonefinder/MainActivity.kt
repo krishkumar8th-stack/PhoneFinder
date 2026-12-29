@@ -120,6 +120,12 @@ fun PhoneFinderApp() {
     var relayLoading by remember { mutableStateOf(false) }
     var relayMessage by remember { mutableStateOf<String?>(null) }
     var remoteAlarmMessage by remember { mutableStateOf<String?>(null) }
+    var myStatusDevices by remember { mutableStateOf(org.json.JSONArray()) }
+    var myStatusLoading by remember { mutableStateOf(false) }
+    var myStatusMessage by remember { mutableStateOf<String?>(null) }
+    var lostPhoneStatusLoading by remember { mutableStateOf(false) }
+    var lostPhoneStatusMessage by remember { mutableStateOf<String?>(null) }
+    var lostPhoneStatusResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
     var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var cloudDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -955,6 +961,7 @@ fun PhoneFinderApp() {
                     (if (isGuest) listOf(
                         "Home" to "⌂",
                         "Devices" to "▣",
+                        "Lost Phone Status" to "⌖",
                         "Account" to "♙"
                     ) else listOf(
                         "Home" to "⌂",
@@ -1367,6 +1374,78 @@ fun PhoneFinderApp() {
                 )
             }
 
+            // MY STATUS: account-authenticated recovery dashboard
+            else if (selectedTab == "My Status") {
+                MyStatusScreen(
+                    devices = myStatusDevices,
+                    loading = myStatusLoading,
+                    message = myStatusMessage,
+                    isDark = isDark,
+                    onRefresh = {
+                        coroutineScope.launch {
+                            myStatusLoading = true
+                            myStatusMessage = null
+                            try {
+                                myStatusDevices = authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray()
+                                myStatusMessage = if (myStatusDevices.length() == 0) "No registered phones found." else "Status refreshed."
+                            } catch (error: Exception) {
+                                myStatusMessage = error.message ?: "Could not load My Status."
+                            } finally { myStatusLoading = false }
+                        }
+                    },
+                    onSaveSecurityCode = { deviceId, code ->
+                        coroutineScope.launch {
+                            myStatusLoading = true
+                            myStatusMessage = null
+                            try {
+                                authRepository.setRecoverySecurityCode(deviceId, code)
+                                myStatusDevices = authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray()
+                                myStatusMessage = "Security code saved. Keep it private."
+                            } catch (error: Exception) {
+                                myStatusMessage = error.message ?: "Could not save security code."
+                            } finally { myStatusLoading = false }
+                        }
+                    },
+                    onOpenMap = { deviceId ->
+                        selectedCloudDeviceId = deviceId
+                        selectedRelayToken = null
+                        selectedTab = "Map"
+                    },
+                    modifier = Modifier.padding(padding)
+                )
+                LaunchedEffect(Unit) {
+                    myStatusLoading = true
+                    runCatching { authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray() }
+                        .onSuccess { myStatusDevices = it; myStatusMessage = null }
+                        .onFailure { myStatusMessage = it.message ?: "Could not load My Status." }
+                    myStatusLoading = false
+                }
+            }
+
+            // LOST PHONE STATUS: public Series ID + security code lookup
+            else if (selectedTab == "Lost Phone Status") {
+                LostPhoneStatusScreen(
+                    isDark = isDark,
+                    loading = lostPhoneStatusLoading,
+                    message = lostPhoneStatusMessage,
+                    result = lostPhoneStatusResult,
+                    onVerify = { series, code ->
+                        coroutineScope.launch {
+                            lostPhoneStatusLoading = true
+                            lostPhoneStatusMessage = null
+                            lostPhoneStatusResult = null
+                            try {
+                                lostPhoneStatusResult = authRepository.verifyLostPhoneStatus(series, code)
+                                lostPhoneStatusMessage = "Verification successful."
+                            } catch (error: Exception) {
+                                lostPhoneStatusMessage = error.message ?: "Could not verify this phone."
+                            } finally { lostPhoneStatusLoading = false }
+                        }
+                    },
+                    modifier = Modifier.padding(padding)
+                )
+            }
+
             // SETTINGS SCREEN
 
             else if (selectedTab == "Settings") {
@@ -1378,6 +1457,8 @@ fun PhoneFinderApp() {
                     onOpenHistory = { selectedTab = "History" },
                     onOpenAccount = { authMessage = null; selectedTab = "Account" },
                     onOpenRelay = { selectedTab = "Relay"; relayMessage = null },
+                    onOpenMyStatus = { myStatusMessage = null; selectedTab = "My Status" },
+                    onOpenLostPhoneStatus = { lostPhoneStatusMessage = null; lostPhoneStatusResult = null; selectedTab = "Lost Phone Status" },
                     onOpenSecurityCenter = { selectedTab = "Security Center" },
                     modifier = Modifier.padding(padding)
                 )
