@@ -61,7 +61,7 @@ router.post("/verify", async (req, res, next) => {
   try {
     const email = String(req.body.email || "").trim().toLowerCase();
     const securityCode = req.body.securityCode;
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         typeof securityCode !== "string" || securityCode.length < 6 || securityCode.length > 12) {
       return res.status(400).json({ message: "Enter a valid account email and security code." });
     }
