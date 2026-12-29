@@ -216,6 +216,10 @@ fun PhoneFinderApp() {
         mutableStateOf<Double?>(null)
     }
 
+    var mapLocationHistory by remember {
+        mutableStateOf<List<PhoneFinderMapPoint>>(emptyList())
+    }
+
     var isTracking by remember {
         mutableStateOf(
             context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
@@ -290,26 +294,80 @@ fun PhoneFinderApp() {
         }
     }
 
-    // Fetch community sightings for the device selected by the owner.
-    // The owner's currently signed-in phone may not be the lost device.
-    LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, isTracking, signedInUser) {
+    // Build one timeline from direct Lost Mode GPS and Community Relay sightings.
+    // Relay coordinates are the finder phone's position at detection time, so they
+    // are displayed as approximate detection locations rather than exact lost-phone GPS.
+    LaunchedEffect(selectedTab, selectedCloudDeviceId, registeredDeviceId, signedInUser) {
         val deviceId = selectedCloudDeviceId ?: registeredDeviceId
-        if (signedInUser != null && deviceId != null && (selectedTab == "Map" || selectedTab == "Lost Mode")) {
+        if (signedInUser != null && deviceId != null &&
+            (selectedTab == "Map" || selectedTab == "Lost Mode")) {
+            mapLocationHistory = emptyList()
+            remoteLatitude = null
+            remoteLongitude = null
+
             while (true) {
+                val timeline = mutableListOf<PhoneFinderMapPoint>()
+                var liveHistoryLoaded = false
+                var relayHistoryLoaded = false
+
+                runCatching { authRepository.getLocations() }
+                    .onSuccess { response ->
+                        liveHistoryLoaded = true
+                        val locations = response.optJSONArray("locations")
+                        if (locations != null) {
+                            for (index in 0 until locations.length()) {
+                                val item = locations.optJSONObject(index) ?: continue
+                                if (item.optString("deviceId") != deviceId ||
+                                    item.optString("source") != "lost_mode") continue
+                                val lat = item.optDouble("latitude", Double.NaN)
+                                val lon = item.optDouble("longitude", Double.NaN)
+                                val timestamp = runCatching {
+                                    java.time.Instant.parse(item.optString("recordedAt")).toEpochMilli()
+                                }.getOrDefault(0L)
+                                if (lat.isFinite() && lon.isFinite() && timestamp > 0L) {
+                                    timeline.add(PhoneFinderMapPoint(lat, lon, timestamp, "LIVE"))
+                                }
+                            }
+                        }
+                    }
+                    .onFailure { android.util.Log.w("PhoneFinder", "Live location history refresh failed", it) }
+
                 runCatching { authRepository.getRelaySightings(deviceId) }
                     .onSuccess { response ->
-                        val latest = response.optJSONArray("sightings")?.optJSONObject(0)
-                        if (latest != null) {
-                            val lat = latest.optDouble("latitude", Double.NaN)
-                            val lon = latest.optDouble("longitude", Double.NaN)
-                            if (lat.isFinite() && lon.isFinite()) {
-                                remoteLatitude = lat
-                                remoteLongitude = lon
+                        relayHistoryLoaded = true
+                        val sightings = response.optJSONArray("sightings")
+                        if (sightings != null) {
+                            for (index in 0 until sightings.length()) {
+                                val item = sightings.optJSONObject(index) ?: continue
+                                val lat = item.optDouble("latitude", Double.NaN)
+                                val lon = item.optDouble("longitude", Double.NaN)
+                                val timestamp = runCatching {
+                                    java.time.Instant.parse(item.optString("seenAt")).toEpochMilli()
+                                }.getOrDefault(0L)
+                                val accuracy = if (item.isNull("accuracyMeters")) null
+                                    else item.optDouble("accuracyMeters", Double.NaN).takeIf { it.isFinite() }
+                                if (lat.isFinite() && lon.isFinite() && timestamp > 0L) {
+                                    timeline.add(PhoneFinderMapPoint(lat, lon, timestamp, "RELAY", accuracy))
+                                }
                             }
                         }
                     }
                     .onFailure { android.util.Log.w("PhoneFinder", "Relay sighting refresh failed", it) }
-                delay(30_000L)
+
+                if (liveHistoryLoaded && relayHistoryLoaded) {
+                    val ordered = timeline.distinctBy {
+                        "${it.source}:${it.timestamp}:${it.latitude}:${it.longitude}"
+                    }.sortedBy { it.timestamp }.takeLast(200)
+                    mapLocationHistory = ordered
+                    ordered.lastOrNull()?.let { latest ->
+                        remoteLatitude = latest.latitude
+                        remoteLongitude = latest.longitude
+                    } ?: run {
+                        remoteLatitude = null
+                        remoteLongitude = null
+                    }
+                }
+                delay(15_000L)
             }
         }
     }
@@ -1091,6 +1149,7 @@ fun PhoneFinderApp() {
                             localLongitude = longitude?.toDoubleOrNull(),
                             remoteLatitude = remoteLatitude,
                             remoteLongitude = remoteLongitude,
+                            locationHistory = mapLocationHistory,
                             isTracking = isTracking,
                             isDark = isDark,
                             isPreview = false,
