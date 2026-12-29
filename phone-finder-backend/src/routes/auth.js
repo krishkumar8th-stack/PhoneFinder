@@ -26,17 +26,19 @@ router.post("/signup", async (req, res, next) => {
   try {
     const name = String(req.body.name || "").trim().slice(0, 60);
     const email = normalizeEmail(req.body.email);
-    const { password } = req.body;
+    const { password, securityCode } = req.body;
 
     if (!name) return res.status(400).json({ message: "Enter your name." });
     if (!validEmail(email)) return res.status(400).json({ message: "Enter a valid email address." });
     if (!passwordOkay(password)) return res.status(400).json({ message: "Password must contain 8–72 characters." });
+    if (typeof securityCode !== "string" || !/^[A-Za-z0-9]{6,12}$/.test(securityCode)) return res.status(400).json({ message: "Security code must contain 6–12 letters or numbers." });
     if (await User.exists({ email })) {
       return res.status(409).json({ message: "An account already exists for this email. Please sign in." });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await User.create({ name, email, passwordHash, emailVerified: false });
+    const securityCodeHash = await bcrypt.hash(securityCode, 12);
+    const user = await User.create({ name, email, passwordHash, securityCodeHash, emailVerified: false });
     res.status(201).json({
       message: "Account created successfully.",
       token: issueToken(user),
