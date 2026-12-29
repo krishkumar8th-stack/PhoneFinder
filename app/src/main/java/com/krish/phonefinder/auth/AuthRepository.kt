@@ -16,6 +16,14 @@ class AuthRepository(context: Context, private val api: AuthApi = AuthApi()) {
 
     suspend fun getDevices(): JSONObject = api.getDevices(requireToken())
 
+    suspend fun getMyStatus(): JSONObject = api.getMyStatus(requireToken())
+
+    suspend fun setRecoverySecurityCode(deviceId: String, securityCode: String): JSONObject =
+        api.setRecoverySecurityCode(requireToken(), deviceId, securityCode)
+
+    suspend fun verifyLostPhoneStatus(seriesId: String, securityCode: String): JSONObject =
+        api.verifyLostPhoneStatus(seriesId, securityCode)
+
     suspend fun deleteDevice(deviceId: String): JSONObject = api.deleteDevice(requireToken(), deviceId)
 
     suspend fun registerDevice(deviceKey: String, deviceName: String, manufacturer: String, model: String): JSONObject =
