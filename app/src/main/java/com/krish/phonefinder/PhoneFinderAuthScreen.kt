@@ -41,13 +41,14 @@ fun PhoneFinderAuthScreen(
     loading: Boolean = false,
     message: String? = null,
     onLogin: (email: String, password: String) -> Unit,
-    onSignup: (name: String, email: String, password: String) -> Unit,
+    onSignup: (name: String, email: String, password: String, securityCode: String) -> Unit,
     onContinueWithoutAccount: () -> Unit
 ) {
     var isSignup by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var securityCode by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     var hideServerMessage by remember { mutableStateOf(false) }
@@ -68,12 +69,16 @@ fun PhoneFinderAuthScreen(
             localError = "Check the email address and try again."
             return
         }
+        if (isSignup && securityCode.length !in 6..12) {
+            localError = "Create a security code with 6–12 letters or numbers."
+            return
+        }
         if (password.length < 8 || password.length > 72) {
             localError = "Use a password between 8 and 72 characters."
             return
         }
 
-        if (isSignup) onSignup(name.trim(), cleanEmail, password)
+        if (isSignup) onSignup(name.trim(), cleanEmail, password, securityCode)
         else onLogin(cleanEmail, password)
     }
 
@@ -165,6 +170,17 @@ fun PhoneFinderAuthScreen(
                     capitalization = KeyboardCapitalization.None
                 )
 
+                if (isSignup) {
+                    AuthField(
+                        value = securityCode,
+                        onValueChange = { securityCode = it.filter(Char::isLetterOrDigit).take(12); localError = null; hideServerMessage = true },
+                        label = "Create security code (6–12 characters)",
+                        keyboard = KeyboardType.Ascii,
+                        visual = PasswordVisualTransformation()
+                    )
+                    Text("Use this code later with your account email to check Lost Phone Status.", color = AuthSecondary, fontSize = 11.sp)
+                }
+
                 AuthField(
                     value = password,
                     onValueChange = { password = it; localError = null; hideServerMessage = true },
@@ -245,6 +261,7 @@ fun PhoneFinderAuthScreen(
                             localError = null
                             hideServerMessage = true
                             password = ""
+                            securityCode = ""
                             passwordVisible = false
                         },
                         enabled = !loading,
