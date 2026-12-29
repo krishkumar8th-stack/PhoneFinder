@@ -294,8 +294,11 @@ fun PhoneFinderApp() {
     LaunchedEffect(selectedTab, signedInUser) {
         if (selectedTab == "My Status" && signedInUser != null) {
             while (true) {
-                runCatching { authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray() }
-                    .onSuccess { myStatusDevices = it }
+                runCatching { authRepository.getMyStatus() }
+                    .onSuccess { status ->
+                        myStatusDevices = status.optJSONArray("devices") ?: org.json.JSONArray()
+                        myStatusSecurityCodeSet = status.optJSONObject("account")?.optBoolean("securityCodeSet") == true
+                    }
                     .onFailure { myStatusMessage = it.message ?: "My Status refresh failed." }
                 delay(15_000L)
             }
@@ -1373,7 +1376,7 @@ fun PhoneFinderApp() {
                                 } finally { authLoading = false }
                             }
                         },
-                        onSignup = { name, email, password ->
+                        onSignup = { name, email, password, securityCode ->
                             coroutineScope.launch {
                                 authLoading = true
                                 authMessage = null
@@ -1456,7 +1459,7 @@ fun PhoneFinderApp() {
                 }
             }
 
-            // LOST PHONE STATUS: public Series ID + security code lookup
+            // LOST PHONE STATUS: public account email + security code lookup
             else if (selectedTab == "Lost Phone Status") {
                 LostPhoneStatusScreen(
                     isDark = isDark,
