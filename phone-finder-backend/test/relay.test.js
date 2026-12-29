@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import Device from "../src/models/Device.js";
 import User from "../src/models/User.js";
+import User from "../src/models/User.js";
 import RelayPreference from "../src/models/RelayPreference.js";
 import RelaySighting from "../src/models/RelaySighting.js";
 
@@ -47,11 +48,8 @@ test("device beacon token is hidden from normal query projections", () => {
 });
 
 
-test("registered devices have unique-series and private recovery-code schema fields", async () => {
-  assert.equal(Device.schema.path("seriesId").options.unique, true);
-  assert.equal(Device.schema.path("seriesId").options.sparse, true);
-  assert.equal(Device.schema.path("securityCodeHash").options.select, false);
-  const device = new Device({ ownerId: new mongoose.Types.ObjectId(), deviceKey: "android-device-key-123", deviceName: "Test phone" });
-  await device.validate();
-  assert.match(device.seriesId, /^PFS-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+test("recovery code belongs to the account, not an individual device", () => {
+  assert.equal(User.schema.path("securityCodeHash").options.select, false);
+  assert.equal(Device.schema.path("seriesId"), undefined);
+  assert.equal(Device.schema.path("securityCodeHash"), undefined);
 });
