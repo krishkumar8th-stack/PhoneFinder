@@ -126,6 +126,8 @@ fun PhoneFinderApp() {
     var lostPhoneStatusLoading by remember { mutableStateOf(false) }
     var lostPhoneStatusMessage by remember { mutableStateOf<String?>(null) }
     var lostPhoneStatusResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var verifiedLostPhoneSeries by remember { mutableStateOf<String?>(null) }
+    var verifiedLostPhoneCode by remember { mutableStateOf<String?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
     var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var cloudDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -284,6 +286,30 @@ fun PhoneFinderApp() {
         onDispose {
             runCatching {
                 context.unregisterReceiver(batteryReceiver)
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab, signedInUser) {
+        if (selectedTab == "My Status" && signedInUser != null) {
+            while (true) {
+                runCatching { authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray() }
+                    .onSuccess { myStatusDevices = it }
+                    .onFailure { myStatusMessage = it.message ?: "My Status refresh failed." }
+                delay(15_000L)
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab, verifiedLostPhoneSeries, verifiedLostPhoneCode) {
+        val series = verifiedLostPhoneSeries
+        val code = verifiedLostPhoneCode
+        if (selectedTab == "Lost Phone Status" && series != null && code != null) {
+            while (true) {
+                delay(15_000L)
+                runCatching { authRepository.verifyLostPhoneStatus(series, code) }
+                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Status updated automatically." }
+                    .onFailure { lostPhoneStatusMessage = it.message ?: "Automatic status refresh failed." }
             }
         }
     }
@@ -1436,7 +1462,9 @@ fun PhoneFinderApp() {
                             lostPhoneStatusResult = null
                             try {
                                 lostPhoneStatusResult = authRepository.verifyLostPhoneStatus(series, code)
-                                lostPhoneStatusMessage = "Verification successful."
+                                verifiedLostPhoneSeries = series
+                                verifiedLostPhoneCode = code
+                                lostPhoneStatusMessage = "Verification successful. Status will refresh automatically."
                             } catch (error: Exception) {
                                 lostPhoneStatusMessage = error.message ?: "Could not verify this phone."
                             } finally { lostPhoneStatusLoading = false }
@@ -1458,7 +1486,7 @@ fun PhoneFinderApp() {
                     onOpenAccount = { authMessage = null; selectedTab = "Account" },
                     onOpenRelay = { selectedTab = "Relay"; relayMessage = null },
                     onOpenMyStatus = { myStatusMessage = null; selectedTab = "My Status" },
-                    onOpenLostPhoneStatus = { lostPhoneStatusMessage = null; lostPhoneStatusResult = null; selectedTab = "Lost Phone Status" },
+                    onOpenLostPhoneStatus = { lostPhoneStatusMessage = null; lostPhoneStatusResult = null; verifiedLostPhoneSeries = null; verifiedLostPhoneCode = null; selectedTab = "Lost Phone Status" },
                     onOpenSecurityCenter = { selectedTab = "Security Center" },
                     modifier = Modifier.padding(padding)
                 )
