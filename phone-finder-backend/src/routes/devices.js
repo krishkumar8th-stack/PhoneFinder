@@ -31,6 +31,10 @@ router.post("/register", async (req, res, next) => {
       }, $setOnInsert: { ownerId: req.user._id, deviceKey, platform: "android", seriesId: `PFS-${randomBytes(6).toString("hex").toUpperCase().match(/.{4}/g).join("-")}`, createdAt: new Date() } },
       { new: true, upsert: true, runValidators: true }
     );
+    if (!device.seriesId) {
+      device.seriesId = `PFS-${randomBytes(6).toString("hex").toUpperCase().match(/.{4}/g).join("-")}`;
+      await device.save();
+    }
     res.status(200).json({ device: { _id: device._id, deviceName: device.deviceName, seriesId: device.seriesId, lastSeen: device.lastSeen } });
   } catch (error) { next(error); }
 });
