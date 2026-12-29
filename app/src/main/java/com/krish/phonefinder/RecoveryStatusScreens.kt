@@ -23,8 +23,9 @@ fun MyStatusScreen(
     loading: Boolean,
     message: String?,
     isDark: Boolean,
+    accountEmail: String,
+    securityCodeSet: Boolean,
     onRefresh: () -> Unit,
-    onSaveSecurityCode: (String, String) -> Unit,
     onOpenMap: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -32,16 +33,17 @@ fun MyStatusScreen(
     val card = if (isDark) Color(0xFF111D34) else Color.White
     val ink = if (isDark) Color.White else Color(0xFF17243A)
     val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
-    val codes = remember { mutableStateMapOf<String, String>() }
 
     Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("My Status", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Account: $accountEmail", color = muted, fontSize = 12.sp)
+        Text(if (securityCodeSet) "Recovery security code is set." else "Set a recovery security code in Account.", color = if (securityCodeSet) Color(0xFF45D6A5) else Color(0xFFFFB86B), fontSize = 12.sp)
         Text("Your registered phones and their recovery information.", color = muted, fontSize = 12.sp)
         OutlinedButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text("Refresh status") }
         if (loading) CircularProgressIndicator()
         if (!message.isNullOrBlank()) Text(message, color = Color(0xFF75A7FF), fontSize = 12.sp)
         if (devices.length() == 0) {
-            Text("No registered phone found yet. Sign in and keep your phone registered to generate its Series ID.", color = muted, fontSize = 13.sp)
+            Text("No registered phones found on this account yet.", color = muted, fontSize = 13.sp)
         }
         for (index in 0 until devices.length()) {
             val device = devices.optJSONObject(index) ?: continue
@@ -49,9 +51,6 @@ fun MyStatusScreen(
             Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text(device.optString("deviceName", "Registered phone"), color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text("Unique Series ID", color = muted, fontSize = 11.sp)
-                    Text(device.optString("seriesId", "Generating…"), color = Color(0xFF45D6A5), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(if (device.optBoolean("securityCodeSet")) "Security code is set" else "Set a security code to enable Lost Phone Status lookup.", color = muted, fontSize = 11.sp)
                     Text(if (device.optBoolean("lostModeActive")) "Lost Mode: ACTIVE" else "Lost Mode: OFF", color = if (device.optBoolean("lostModeActive")) Color(0xFF45D6A5) else muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text("Direct GPS updates: ${device.optInt("directLocationCount")}  •  Relay sightings: ${device.optInt("relaySightingCount")}", color = muted, fontSize = 11.sp)
                     device.optJSONObject("latestDirectLocation")?.let { latest ->
@@ -60,19 +59,6 @@ fun MyStatusScreen(
                     device.optJSONObject("latestRelaySighting")?.let { latest ->
                         Text("Latest finder detection (approx.): ${latest.optDouble("latitude")}, ${latest.optDouble("longitude")}", color = muted, fontSize = 10.sp)
                     }
-                    OutlinedTextField(
-                        value = codes[id].orEmpty(),
-                        onValueChange = { codes[id] = it.take(12) },
-                        label = { Text("Create / update security code") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = { onSaveSecurityCode(id, codes[id].orEmpty()) },
-                        enabled = !loading && codes[id].orEmpty().length in 6..12,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save security code") }
                     OutlinedButton(onClick = { onOpenMap(id) }, modifier = Modifier.fillMaxWidth()) { Text("Open this phone's map feed") }
                 }
             }
@@ -93,7 +79,7 @@ fun LostPhoneStatusScreen(
     val card = if (isDark) Color(0xFF111D34) else Color.White
     val ink = if (isDark) Color.White else Color(0xFF17243A)
     val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
-    var seriesId by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var securityCode by remember { mutableStateOf("") }
 
     val points = remember(result) {
@@ -120,12 +106,12 @@ fun LostPhoneStatusScreen(
 
     Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("Lost Phone Status", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Check a lost phone without signing in. Enter its Series ID and security code.", color = muted, fontSize = 12.sp)
+        Text("Check all phones registered to an account using its email and security code.", color = muted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = seriesId, onValueChange = { seriesId = it.uppercase().take(18) }, label = { Text("Unique Series ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = email, onValueChange = { email = it.trim().take(254) }, label = { Text("Account email address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = securityCode, onValueChange = { securityCode = it.take(12) }, label = { Text("Security code") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(onClick = { onVerify(seriesId.trim(), securityCode) }, enabled = !loading && seriesId.isNotBlank() && securityCode.length in 6..12, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { onVerify(email.trim(), securityCode) }, enabled = !loading && email.contains("@") && securityCode.length in 6..12, modifier = Modifier.fillMaxWidth()) {
                     Text(if (loading) "Checking…" else "Check Lost Phone Status")
                 }
             }
@@ -136,7 +122,8 @@ fun LostPhoneStatusScreen(
             Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(phone?.optString("deviceName", "Lost phone") ?: "Lost phone", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Series: ${phone?.optString("seriesId").orEmpty()}", color = muted, fontSize = 11.sp)
+                    Text("Account email: ${result.optJSONObject("account")?.optString("email").orEmpty()}", color = muted, fontSize = 11.sp)
+                    Text("Registered phones: ${result.optInt("deviceCount", 1)}", color = muted, fontSize = 11.sp)
                     Text(if (result.optBoolean("lostModeActive")) "Lost Mode: ACTIVE" else "Lost Mode: Not currently active", color = if (result.optBoolean("lostModeActive")) Color(0xFF45D6A5) else muted, fontWeight = FontWeight.SemiBold)
                     Text("Direct GPS points: ${result.optJSONArray("locations")?.length() ?: 0}", color = muted, fontSize = 12.sp)
                     Text("Community Relay sightings: ${result.optJSONArray("sightings")?.length() ?: 0}", color = muted, fontSize = 12.sp)
