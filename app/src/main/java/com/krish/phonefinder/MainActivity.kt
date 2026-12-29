@@ -126,7 +126,8 @@ fun PhoneFinderApp() {
     var lostPhoneStatusLoading by remember { mutableStateOf(false) }
     var lostPhoneStatusMessage by remember { mutableStateOf<String?>(null) }
     var lostPhoneStatusResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
-    var verifiedLostPhoneSeries by remember { mutableStateOf<String?>(null) }
+    var verifiedLostPhoneEmail by remember { mutableStateOf<String?>(null) }
+    var myStatusSecurityCodeSet by remember { mutableStateOf(false) }
     var verifiedLostPhoneCode by remember { mutableStateOf<String?>(null) }
     var cloudLocations by remember { mutableStateOf<List<LocationEntity>>(emptyList()) }
     var cloudDeviceNames by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -301,13 +302,13 @@ fun PhoneFinderApp() {
         }
     }
 
-    LaunchedEffect(selectedTab, verifiedLostPhoneSeries, verifiedLostPhoneCode) {
-        val series = verifiedLostPhoneSeries
+    LaunchedEffect(selectedTab, verifiedLostPhoneEmail, verifiedLostPhoneCode) {
+        val email = verifiedLostPhoneEmail
         val code = verifiedLostPhoneCode
-        if (selectedTab == "Lost Phone Status" && series != null && code != null) {
+        if (selectedTab == "Lost Phone Status" && email != null && code != null) {
             while (true) {
                 delay(15_000L)
-                runCatching { authRepository.verifyLostPhoneStatus(series, code) }
+                runCatching { authRepository.verifyLostPhoneStatus(email, code) }
                     .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Status updated automatically." }
                     .onFailure { lostPhoneStatusMessage = it.message ?: "Automatic status refresh failed." }
             }
@@ -945,12 +946,12 @@ fun PhoneFinderApp() {
                         } finally { authLoading = false }
                     }
                 },
-                onSignup = { name, email, password ->
+                onSignup = { name, email, password, securityCode ->
                     coroutineScope.launch {
                         authLoading = true
                         authMessage = null
                         try {
-                            val result = authRepository.signup(name, email, password)
+                            val result = authRepository.signup(name, email, password, securityCode)
                             val user = result.optJSONObject("user")
                             if (user != null) {
                                 signedInUser = user
@@ -1288,6 +1289,18 @@ fun PhoneFinderApp() {
                                 authMessage = "You have been signed out."
                             }
                         },
+                        onSaveSecurityCode = { code ->
+                            coroutineScope.launch {
+                                authLoading = true
+                                authMessage = null
+                                try {
+                                    authRepository.setRecoverySecurityCode(code)
+                                    authMessage = "Lost Phone Status security code saved."
+                                } catch (error: Exception) {
+                                    authMessage = error.message ?: "Could not save security code."
+                                } finally { authLoading = false }
+                            }
+                        },
                         onChangePassword = { current, new ->
                             coroutineScope.launch {
                                 authLoading = true
@@ -1407,28 +1420,19 @@ fun PhoneFinderApp() {
                     loading = myStatusLoading,
                     message = myStatusMessage,
                     isDark = isDark,
+                    accountEmail = signedInUser?.optString("email").orEmpty(),
+                    securityCodeSet = myStatusSecurityCodeSet,
                     onRefresh = {
                         coroutineScope.launch {
                             myStatusLoading = true
                             myStatusMessage = null
                             try {
-                                myStatusDevices = authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray()
+                                val status = authRepository.getMyStatus()
+                                myStatusDevices = status.optJSONArray("devices") ?: org.json.JSONArray()
+                                myStatusSecurityCodeSet = status.optJSONObject("account")?.optBoolean("securityCodeSet") == true
                                 myStatusMessage = if (myStatusDevices.length() == 0) "No registered phones found." else "Status refreshed."
                             } catch (error: Exception) {
                                 myStatusMessage = error.message ?: "Could not load My Status."
-                            } finally { myStatusLoading = false }
-                        }
-                    },
-                    onSaveSecurityCode = { deviceId, code ->
-                        coroutineScope.launch {
-                            myStatusLoading = true
-                            myStatusMessage = null
-                            try {
-                                authRepository.setRecoverySecurityCode(deviceId, code)
-                                myStatusDevices = authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray()
-                                myStatusMessage = "Security code saved. Keep it private."
-                            } catch (error: Exception) {
-                                myStatusMessage = error.message ?: "Could not save security code."
                             } finally { myStatusLoading = false }
                         }
                     },
@@ -1441,8 +1445,12 @@ fun PhoneFinderApp() {
                 )
                 LaunchedEffect(Unit) {
                     myStatusLoading = true
-                    runCatching { authRepository.getMyStatus().optJSONArray("devices") ?: org.json.JSONArray() }
-                        .onSuccess { myStatusDevices = it; myStatusMessage = null }
+                    runCatching { authRepository.getMyStatus() }
+                        .onSuccess { status ->
+                            myStatusDevices = status.optJSONArray("devices") ?: org.json.JSONArray()
+                            myStatusSecurityCodeSet = status.optJSONObject("account")?.optBoolean("securityCodeSet") == true
+                            myStatusMessage = null
+                        }
                         .onFailure { myStatusMessage = it.message ?: "Could not load My Status." }
                     myStatusLoading = false
                 }
@@ -1455,14 +1463,14 @@ fun PhoneFinderApp() {
                     loading = lostPhoneStatusLoading,
                     message = lostPhoneStatusMessage,
                     result = lostPhoneStatusResult,
-                    onVerify = { series, code ->
+                    onVerify = { email, code ->
                         coroutineScope.launch {
                             lostPhoneStatusLoading = true
                             lostPhoneStatusMessage = null
                             lostPhoneStatusResult = null
                             try {
                                 lostPhoneStatusResult = authRepository.verifyLostPhoneStatus(series, code)
-                                verifiedLostPhoneSeries = series
+                                verifiedLostPhoneEmail = email
                                 verifiedLostPhoneCode = code
                                 lostPhoneStatusMessage = "Verification successful. Status will refresh automatically."
                             } catch (error: Exception) {
@@ -1486,7 +1494,7 @@ fun PhoneFinderApp() {
                     onOpenAccount = { authMessage = null; selectedTab = "Account" },
                     onOpenRelay = { selectedTab = "Relay"; relayMessage = null },
                     onOpenMyStatus = { myStatusMessage = null; selectedTab = "My Status" },
-                    onOpenLostPhoneStatus = { lostPhoneStatusMessage = null; lostPhoneStatusResult = null; verifiedLostPhoneSeries = null; verifiedLostPhoneCode = null; selectedTab = "Lost Phone Status" },
+                    onOpenLostPhoneStatus = { lostPhoneStatusMessage = null; lostPhoneStatusResult = null; verifiedLostPhoneEmail = null; verifiedLostPhoneCode = null; selectedTab = "Lost Phone Status" },
                     onOpenSecurityCenter = { selectedTab = "Security Center" },
                     modifier = Modifier.padding(padding)
                 )
