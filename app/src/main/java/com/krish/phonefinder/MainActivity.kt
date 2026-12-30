@@ -1391,7 +1391,8 @@ fun PhoneFinderApp() {
                                 authMessage = null
                                 try {
                                     authRepository.setRecoverySecurityCode(code)
-                                    authMessage = "Lost Phone Status security code saved."
+                                    LocalSecurityCodeStore.save(context, code)
+                                    authMessage = "Security code saved for account recovery and offline verification on this phone."
                                 } catch (error: Exception) {
                                     authMessage = error.message ?: "Could not save security code."
                                 } finally { authLoading = false }
