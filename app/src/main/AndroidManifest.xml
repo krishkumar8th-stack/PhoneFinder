@@ -92,6 +92,9 @@
             <intent-filter>
                 <action android:name="android.intent.action.SIM_STATE_CHANGED" />
                 <action android:name="android.intent.action.SERVICE_STATE" />
+                <!-- Debug-only test actions; receiver ignores these in release builds. -->
+                <action android:name="com.krish.phonefinder.TEST_SIM_REMOVED" />
+                <action android:name="com.krish.phonefinder.TEST_NO_SERVICE" />
             </intent-filter>
         </receiver>
 
