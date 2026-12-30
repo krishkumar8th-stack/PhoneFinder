@@ -1030,6 +1030,9 @@ fun PhoneFinderApp() {
                             val result = authRepository.login(email, password)
                             val user = result.optJSONObject("user")
                             if (user != null) {
+                                // Keep the signup security code available for offline verification on this device.
+                                LocalSecurityCodeStore.save(context, securityCode)
+                                authMessage = "Account created. Security code saved on this phone."
                                 signedInUser = user
                                 isGuest = false
                                 hasEnteredApp = true
@@ -1050,6 +1053,9 @@ fun PhoneFinderApp() {
                             val result = authRepository.signup(name, email, password, securityCode)
                             val user = result.optJSONObject("user")
                             if (user != null) {
+                                // Keep the signup security code available for offline verification on this device.
+                                LocalSecurityCodeStore.save(context, securityCode)
+                                authMessage = "Account created. Security code saved on this phone."
                                 signedInUser = user
                                 isGuest = false
                                 hasEnteredApp = true
