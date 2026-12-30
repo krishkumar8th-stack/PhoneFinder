@@ -208,14 +208,23 @@ fun PhoneFinderApp() {
                     if (enabled) {
                         val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                        val connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
                         val locationGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        if (scanGranted && locationGranted) {
+                        val bluetoothEnabled = runCatching {
+                            (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled == true
+                        }.getOrDefault(false)
+                        if (scanGranted && connectGranted && locationGranted && bluetoothEnabled) {
                             runCatching {
                                 ContextCompat.startForegroundService(context, Intent(context, CommunityRelayService::class.java).apply {
                                     action = CommunityRelayService.ACTION_START
                                 })
                             }.onFailure { relayMessage = "Open Community Relay to resume: ${it.message}" }
+                        } else if (!bluetoothEnabled) {
+                            relayEnabled = false
+                            runCatching { authRepository.setRelayOptIn(false) }
+                            relayMessage = "Bluetooth is OFF. Community Relay has been disabled."
                         }
                     }
                 }
@@ -848,7 +857,10 @@ fun PhoneFinderApp() {
             val hasLocationPermission =
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (hasLocationPermission) {
+            val bluetoothEnabled = runCatching {
+                (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled == true
+            }.getOrDefault(false)
+            if (hasLocationPermission && bluetoothEnabled) {
                 runCatching {
                     ContextCompat.startForegroundService(
                         context,
@@ -867,7 +879,14 @@ fun PhoneFinderApp() {
                 isTracking = false
                 context.getSharedPreferences("phone_finder_tracking", Context.MODE_PRIVATE)
                     .edit().putBoolean("lost_mode_active", false).apply()
-                locationText = "Location permission required to resume Lost Mode"
+                locationText = if (hasLocationPermission) {
+                    "Bluetooth is OFF. Lost Mode has been stopped."
+                } else {
+                    "Location permission required to resume Lost Mode"
+                }
+                registeredDeviceId?.let { id ->
+                    coroutineScope.launch { runCatching { authRepository.setLostMode(id, false) } }
+                }
             }
         }
     }
