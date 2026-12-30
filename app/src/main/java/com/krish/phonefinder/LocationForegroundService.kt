@@ -103,10 +103,23 @@ class LocationForegroundService : Service() {
 
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED &&
-                intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_OFF) {
-                Log.w(TAG, "Bluetooth turned off; stopping Lost Mode")
-                stopTracking()
+            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                    BluetoothAdapter.STATE_OFF -> {
+                        // Keep automatic Lost Mode active even if Bluetooth is disabled.
+                        runCatching { bleAdvertiser.stopAdvertising() }
+                        Log.w(TAG, "Bluetooth OFF; Lost Mode remains active without BLE")
+                        updateBluetoothNotification(false)
+                    }
+                    BluetoothAdapter.STATE_ON -> {
+                        if (trackingPreferences().getBoolean(KEY_TRACKING_ACTIVE, false)) {
+                            trackingPreferences().getString(KEY_BEACON_TOKEN, null)?.let { token ->
+                                runCatching { bleAdvertiser.startAdvertising(token) }
+                            }
+                            updateBluetoothNotification(true)
+                        }
+                    }
+                }
             }
         }
     }
@@ -165,12 +178,7 @@ class LocationForegroundService : Service() {
         }
 
         val bluetoothAdapter = getSystemService(BluetoothManager::class.java)?.adapter
-        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) {
-            trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
-            Log.w(TAG, "Bluetooth is unavailable or OFF; Lost Mode will not start")
-            stopSelf()
-            return
-        }
+        val bluetoothEnabled = bluetoothAdapter?.isEnabled == true
 
         val finePermission =
             ContextCompat.checkSelfPermission(
@@ -217,8 +225,13 @@ class LocationForegroundService : Service() {
                 )
             }
 
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_BEACON_TOKEN, null)?.let { token ->
-                bleAdvertiser.startAdvertising(token)
+            if (bluetoothEnabled) {
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_BEACON_TOKEN, null)?.let { token ->
+                    runCatching { bleAdvertiser.startAdvertising(token) }
+                }
+            } else {
+                Log.w(TAG, "Lost Mode active; Bluetooth is OFF, BLE advertising paused")
+                updateBluetoothNotification(false)
             }
 
             val request = LocationRequest.Builder(
@@ -350,6 +363,22 @@ class LocationForegroundService : Service() {
                 stopPendingIntent
             )
             .build()
+    }
+
+    private fun updateBluetoothNotification(enabled: Boolean) {
+        val manager = getSystemService(NotificationManager::class.java)
+        val text = if (enabled) "Lost Mode active • BLE beacon running"
+                   else "Lost Mode active • Turn on Bluetooth to enable nearby finding"
+        manager.notify(NOTIFICATION_ID, NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Phone Finder")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop Tracking",
+                PendingIntent.getService(this, 101,
+                    Intent(this, LocationForegroundService::class.java).setAction(ACTION_STOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build())
     }
 
     private fun stopTracking() {
