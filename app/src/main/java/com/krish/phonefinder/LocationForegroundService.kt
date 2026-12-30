@@ -163,6 +163,14 @@ class LocationForegroundService : Service() {
             return
         }
 
+        val bluetoothAdapter = getSystemService(BluetoothManager::class.java)?.adapter
+        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) {
+            trackingPreferences().edit().putBoolean(KEY_TRACKING_ACTIVE, false).apply()
+            Log.w(TAG, "Bluetooth is unavailable or OFF; Lost Mode will not start")
+            stopSelf()
+            return
+        }
+
         val finePermission =
             ContextCompat.checkSelfPermission(
                 this,
