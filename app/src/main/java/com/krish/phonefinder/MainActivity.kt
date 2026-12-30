@@ -115,6 +115,7 @@ fun PhoneFinderApp() {
     var selectedTab by remember { mutableStateOf("Home") }
     val authRepository = remember { AuthRepository(context) }
     var authLoading by remember { mutableStateOf(false) }
+    var securityCodeLoading by remember { mutableStateOf(false) }
     var authMessage by remember { mutableStateOf<String?>(null) }
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var registeredDeviceId by remember { mutableStateOf<String?>(null) }
@@ -1390,7 +1391,7 @@ fun PhoneFinderApp() {
                         },
                         onSaveSecurityCode = { code ->
                             coroutineScope.launch {
-                                authLoading = true
+                                securityCodeLoading = true
                                 authMessage = null
                                 try {
                                     authRepository.setRecoverySecurityCode(code)
@@ -1398,7 +1399,7 @@ fun PhoneFinderApp() {
                                     authMessage = "Security code saved for account recovery and offline verification on this phone."
                                 } catch (error: Exception) {
                                     authMessage = error.message ?: "Could not save security code."
-                                } finally { authLoading = false }
+                                } finally { securityCodeLoading = false }
                             }
                         },
                         onChangePassword = { current, new ->
@@ -1445,6 +1446,7 @@ fun PhoneFinderApp() {
                             }
                         },
                         loading = authLoading,
+                        securityCodeLoading = securityCodeLoading,
                         message = authMessage,
                         modifier = Modifier.padding(padding)
                     )
