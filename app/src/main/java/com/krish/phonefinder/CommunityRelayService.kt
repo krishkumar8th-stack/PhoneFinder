@@ -6,6 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -43,12 +47,24 @@ class CommunityRelayService : Service() {
     private val uploadMutex = Mutex()
     private var queueWorker: Job? = null
 
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED &&
+                intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_OFF) {
+                Log.w(TAG, "Bluetooth turned off; stopping Community Relay")
+                scope.launch { runCatching { auth.setRelayOptIn(false) } }
+                stopRelay()
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         auth = AuthRepository(this)
         scanner = BleScanner(this)
         sightingQueue = RelaySightingQueue(this)
         createChannel()
+        registerReceiver(bluetoothStateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -353,6 +369,7 @@ class CommunityRelayService : Service() {
     override fun onDestroy() {
         runCatching { scanner.stopScanning() }
         queueWorker?.cancel()
+        runCatching { unregisterReceiver(bluetoothStateReceiver) }
         scope.cancel()
         super.onDestroy()
     }
