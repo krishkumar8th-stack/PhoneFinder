@@ -34,6 +34,13 @@ fun PhoneFinderAccountScreen(
     var recoveryCode by remember { mutableStateOf("") }
     var confirmDeletePassword by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf<String?>(null) }
+    var securityCodeSaving by remember { mutableStateOf(false) }
+    LaunchedEffect(loading, message) {
+        if (securityCodeSaving && !loading && message != null) {
+            securityCodeSaving = false
+            if (message.contains("saved", ignoreCase = true)) recoveryCode = ""
+        }
+    }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Column(
@@ -93,12 +100,12 @@ fun PhoneFinderAccountScreen(
         Button(
             onClick = {
                 if (recoveryCode.length !in 6..12) localMessage = "Security code must contain 6–12 letters or numbers."
-                else { onSaveSecurityCode(recoveryCode); recoveryCode = "" }
+                else { localMessage = null; securityCodeSaving = true; onSaveSecurityCode(recoveryCode) }
             },
-            enabled = !loading && recoveryCode.length in 6..12,
+            enabled = !loading && !securityCodeSaving && recoveryCode.length in 6..12,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
-        ) { Text("Save security code") }
+        ) { Text(if (loading && securityCodeSaving) "Saving security code..." else "Save security code") }
         HorizontalDivider(color = Color.White.copy(alpha = .12f))
         Text("Account security", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
@@ -117,7 +124,8 @@ fun PhoneFinderAccountScreen(
 
         val shownMessage = localMessage ?: message
         if (!shownMessage.isNullOrBlank()) {
-            Text(shownMessage, color = Color(0xFFFFA0A0), fontSize = 12.sp)
+            val isSuccess = shownMessage.contains("saved", ignoreCase = true) || shownMessage.contains("success", ignoreCase = true)
+            Text(shownMessage, color = if (isSuccess) Color(0xFF42D392) else Color(0xFFFFA0A0), fontSize = 12.sp)
         }
         if (loading) CircularProgressIndicator(color = Color(0xFF75A7FF), modifier = Modifier.size(22.dp))
         OutlinedButton(onClick = onLogout, enabled = !loading, shape = RoundedCornerShape(14.dp)) {
