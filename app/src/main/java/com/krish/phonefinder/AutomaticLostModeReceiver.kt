@@ -180,6 +180,10 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
         private const val SERVICE_STATE_OUT_OF_SERVICE = 1
         private const val SERVICE_STATE_EMERGENCY_ONLY = 2
 
+        fun triggerVerification(context: Context, reason: String) {
+            AutomaticLostModeReceiver().beginVerification(context, reason)
+        }
+
         fun cancelPending(context: Context) {
             val timeoutIntent = PendingIntent.getBroadcast(
                 context,
