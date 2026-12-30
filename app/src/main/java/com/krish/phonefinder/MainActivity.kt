@@ -72,6 +72,12 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
+        runCatching {
+            AirplaneModeProtectionService.start(this)
+        }.onFailure {
+            android.util.Log.e("AirplaneModeProtection", "Unable to start protection monitor", it)
+        }
+
         setContent {
             PhoneFinderEntry {
                 PhoneFinderApp()
