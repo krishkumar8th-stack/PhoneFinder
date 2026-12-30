@@ -37,9 +37,7 @@ fun PhoneFinderAccountScreen(
     var localMessage by remember { mutableStateOf<String?>(null) }
     var securityCodeMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(securityCodeLoading, message) {
-        if (!securityCodeLoading && message != null &&
-            (message.contains("security code", ignoreCase = true) ||
-             message.contains("recovery", ignoreCase = true))) {
+        if (!securityCodeLoading && message != null) {
             securityCodeMessage = message
             if (message.contains("saved", ignoreCase = true)) recoveryCode = ""
         }
@@ -135,7 +133,7 @@ fun PhoneFinderAccountScreen(
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF9292))
         ) { Text("Delete account and cloud data") }
 
-        val shownMessage = localMessage ?: message
+        val shownMessage = localMessage ?: message?.takeIf { securityCodeMessage.isNullOrBlank() }
         if (!shownMessage.isNullOrBlank()) {
             val isSuccess = shownMessage.contains("saved", ignoreCase = true) || shownMessage.contains("success", ignoreCase = true)
             Text(shownMessage, color = if (isSuccess) Color(0xFF42D392) else Color(0xFFFFA0A0), fontSize = 12.sp)
