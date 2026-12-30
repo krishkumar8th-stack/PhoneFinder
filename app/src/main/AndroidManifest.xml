@@ -79,6 +79,21 @@
             android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
 
+        <activity
+            android:name=".SecurityVerificationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.PhoneFinder" />
+
+        <receiver
+            android:name=".AutomaticLostModeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.AIRPLANE_MODE" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>
