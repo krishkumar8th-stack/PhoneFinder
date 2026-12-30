@@ -26,6 +26,7 @@ fun PhoneFinderAccountScreen(
     onSaveSecurityCode: (String) -> Unit,
     onDeleteAccount: (String) -> Unit,
     loading: Boolean = false,
+    securityCodeLoading: Boolean = false,
     message: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -34,10 +35,12 @@ fun PhoneFinderAccountScreen(
     var recoveryCode by remember { mutableStateOf("") }
     var confirmDeletePassword by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf<String?>(null) }
-    var securityCodeSaving by remember { mutableStateOf(false) }
-    LaunchedEffect(loading, message) {
-        if (securityCodeSaving && !loading && message != null) {
-            securityCodeSaving = false
+    var securityCodeMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(securityCodeLoading, message) {
+        if (!securityCodeLoading && message != null &&
+            (message.contains("security code", ignoreCase = true) ||
+             message.contains("recovery", ignoreCase = true))) {
+            securityCodeMessage = message
             if (message.contains("saved", ignoreCase = true)) recoveryCode = ""
         }
     }
@@ -90,7 +93,7 @@ fun PhoneFinderAccountScreen(
         Text("This single code works with your account email to check all registered phones.", color = Color(0xFFA3B1C8), fontSize = 11.sp)
         OutlinedTextField(
             value = recoveryCode,
-            onValueChange = { recoveryCode = it.filter(Char::isLetterOrDigit).take(12); localMessage = null },
+            onValueChange = { recoveryCode = it.filter(Char::isLetterOrDigit).take(12); securityCodeMessage = null },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Create / update security code (6–12 characters)") },
             singleLine = true,
@@ -99,13 +102,23 @@ fun PhoneFinderAccountScreen(
         )
         Button(
             onClick = {
-                if (recoveryCode.length !in 6..12) localMessage = "Security code must contain 6–12 letters or numbers."
-                else { localMessage = null; securityCodeSaving = true; onSaveSecurityCode(recoveryCode) }
+                if (recoveryCode.length !in 6..12) securityCodeMessage = "Security code must contain 6–12 letters or numbers."
+                else { securityCodeMessage = null; onSaveSecurityCode(recoveryCode) }
             },
-            enabled = !loading && !securityCodeSaving && recoveryCode.length in 6..12,
+            enabled = !loading && !securityCodeLoading && recoveryCode.length in 6..12,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
-        ) { Text(if (loading && securityCodeSaving) "Saving security code..." else "Save security code") }
+        ) { Text(if (securityCodeLoading) "Saving security code..." else "Save security code") }
+        if (!securityCodeMessage.isNullOrBlank()) {
+            Text(
+                securityCodeMessage!!,
+                color = if (securityCodeMessage!!.contains("saved", ignoreCase = true) ||
+                    securityCodeMessage!!.contains("success", ignoreCase = true))
+                    Color(0xFF42D392) else Color(0xFFFFA0A0),
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         HorizontalDivider(color = Color.White.copy(alpha = .12f))
         Text("Account security", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
