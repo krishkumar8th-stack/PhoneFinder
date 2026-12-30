@@ -2,6 +2,8 @@ package com.krish.phonefinder
 
 import android.Manifest
 import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -117,6 +119,9 @@ fun PhoneFinderApp() {
     var signedInUser by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var registeredDeviceId by remember { mutableStateOf<String?>(null) }
     var relayEnabled by remember { mutableStateOf(false) }
+    var pendingBluetoothAction by remember { mutableStateOf<String?>(null) }
+    var bluetoothActionReady by remember { mutableStateOf<String?>(null) }
+    var bluetoothWasTurnedOff by remember { mutableStateOf(false) }
     var relayLoading by remember { mutableStateOf(false) }
     var relayMessage by remember { mutableStateOf<String?>(null) }
     var remoteAlarmMessage by remember { mutableStateOf<String?>(null) }
@@ -134,6 +139,19 @@ fun PhoneFinderApp() {
     var cloudDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var selectedCloudDeviceId by remember { mutableStateOf<String?>(null) }
     var showCloudDeviceMenu by remember { mutableStateOf(false) }
+
+    val bluetoothEnableLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        if (adapter?.isEnabled == true) {
+            bluetoothActionReady = pendingBluetoothAction
+        } else {
+            relayMessage = "Bluetooth enable request was cancelled. Turn Bluetooth on to use BLE features."
+            locationText = "Bluetooth is OFF. Lost Mode BLE is unavailable."
+            pendingBluetoothAction = null
+        }
+    }
 
     suspend fun registerAndSyncCloudData() {
         try {
@@ -722,6 +740,16 @@ fun PhoneFinderApp() {
 
     fun startTracking() {
 
+        val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        if (bluetoothAdapter == null) {
+            locationText = "Bluetooth is not available on this device."
+            return
+        }
+        if (!bluetoothAdapter.isEnabled) {
+            pendingBluetoothAction = "lost_mode"
+            bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            return
+        }
         if (isTracking) return
 
         val fineGranted = ContextCompat.checkSelfPermission(
@@ -871,6 +899,16 @@ fun PhoneFinderApp() {
 
     fun setCommunityRelay(enabled: Boolean) {
         if (enabled) {
+            val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            if (bluetoothAdapter == null) {
+                relayMessage = "Bluetooth is not available on this device."
+                return
+            }
+            if (!bluetoothAdapter.isEnabled) {
+                pendingBluetoothAction = "community_relay"
+                bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                return
+            }
             if (signedInUser == null) {
                 relayMessage = "Sign in to enable Community Relay."
                 selectedTab = "Account"
@@ -898,6 +936,38 @@ fun PhoneFinderApp() {
                     relayMessage = error.message ?: "Could not disable Community Relay."
                 } finally { relayLoading = false }
             }
+        }
+    }
+
+    LaunchedEffect(bluetoothActionReady) {
+        when (bluetoothActionReady) {
+            "lost_mode" -> startTracking()
+            "community_relay" -> setCommunityRelay(true)
+        }
+        bluetoothActionReady = null
+        pendingBluetoothAction = null
+    }
+
+    DisposableEffect(context) {
+        val bluetoothReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                if (state == BluetoothAdapter.STATE_OFF) bluetoothWasTurnedOff = true
+            }
+        }
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        ContextCompat.registerReceiver(context, bluetoothReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(bluetoothReceiver) } }
+    }
+
+    LaunchedEffect(bluetoothWasTurnedOff) {
+        if (bluetoothWasTurnedOff) {
+            bluetoothWasTurnedOff = false
+            if (isTracking) stopTracking()
+            if (relayEnabled) setCommunityRelay(false)
+            locationText = "Bluetooth turned off. Lost Mode stopped."
+            relayMessage = "Bluetooth turned off. Community Relay stopped."
         }
     }
 
