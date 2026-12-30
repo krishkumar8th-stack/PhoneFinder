@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -47,9 +48,16 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
                     numericState == SERVICE_STATE_OUT_OF_SERVICE ||
                     numericState == SERVICE_STATE_EMERGENCY_ONLY
 
-                Log.i(TAG, "Cellular service state string=$stringState numeric=$numericState")
-                if (outOfService) {
+                val airplaneModeOn = Settings.Global.getInt(
+                    context.contentResolver,
+                    Settings.Global.AIRPLANE_MODE_ON,
+                    0
+                ) == 1
+                Log.i(TAG, "Cellular service state string=$stringState numeric=$numericState airplaneModeOn=$airplaneModeOn")
+                if (outOfService && !airplaneModeOn) {
                     beginVerification(context, "Cellular network unavailable")
+                } else if (outOfService) {
+                    Log.i(TAG, "Ignoring no-service event while Airplane Mode is on; dedicated monitor handles it")
                 }
             }
 
