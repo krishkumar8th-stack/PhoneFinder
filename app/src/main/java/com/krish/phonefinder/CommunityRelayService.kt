@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -52,8 +53,10 @@ class CommunityRelayService : Service() {
             if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED &&
                 intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_OFF) {
                 Log.w(TAG, "Bluetooth turned off; stopping Community Relay")
-                scope.launch { runCatching { auth.setRelayOptIn(false) } }
-                stopRelay()
+                scope.launch {
+                    runCatching { auth.setRelayOptIn(false) }
+                    stopRelay()
+                }
             }
         }
     }
@@ -70,6 +73,12 @@ class CommunityRelayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopRelay()
+            return START_NOT_STICKY
+        }
+        val bluetoothAdapter = getSystemService(BluetoothManager::class.java)?.adapter
+        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) {
+            Log.w(TAG, "Bluetooth is OFF; Community Relay will not start")
+            stopSelf()
             return START_NOT_STICKY
         }
         if (!hasRequiredPermissions()) {
