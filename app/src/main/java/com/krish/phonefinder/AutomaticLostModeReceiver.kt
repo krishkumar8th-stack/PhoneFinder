@@ -41,7 +41,7 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
                     ?: intent.getStringExtra("state")
                 val numericState = intent.getIntExtra("state", -1)
                 val outOfService =
-                    stringState.equals(TelephonyManager.EXTRA_STATE_OUT_OF_SERVICE, true) ||
+                    stringState.equals("OUT_OF_SERVICE", true) ||
                     stringState.equals("out-of-service", true) ||
                     stringState.equals("emergency-only", true) ||
                     numericState == SERVICE_STATE_OUT_OF_SERVICE ||
