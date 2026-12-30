@@ -732,7 +732,7 @@ fun PhoneFinderApp() {
                  ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
             if (locationAllowed) {
                 if (!beaconPermissionAllowed) locationText = "Location tracking active; BLE beacon permission is needed for community finding."
-                startTrackingService()
+                startTracking()
             } else {
                 locationText = "Location permission denied"
             }
@@ -740,16 +740,6 @@ fun PhoneFinderApp() {
 
     fun startTracking() {
 
-        val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-        if (bluetoothAdapter == null) {
-            locationText = "Bluetooth is not available on this device."
-            return
-        }
-        if (!bluetoothAdapter.isEnabled) {
-            pendingBluetoothAction = "lost_mode"
-            bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            return
-        }
         if (isTracking) return
 
         val fineGranted = ContextCompat.checkSelfPermission(
@@ -774,8 +764,15 @@ fun PhoneFinderApp() {
              ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
 
         if ((fineGranted || coarseGranted) && notificationGranted && beaconPermissionsGranted) {
-
-            startTrackingService()
+            val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            if (bluetoothAdapter == null) {
+                locationText = "Bluetooth is not available on this device."
+            } else if (!bluetoothAdapter.isEnabled) {
+                pendingBluetoothAction = "lost_mode"
+                bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            } else {
+                startTrackingService()
+            }
 
         } else {
 
@@ -881,6 +878,16 @@ fun PhoneFinderApp() {
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (scanGranted && connectGranted && locationGranted) {
+            val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            if (bluetoothAdapter == null) {
+                relayMessage = "Bluetooth is not available on this device."
+                return@rememberLauncherForActivityResult
+            }
+            if (!bluetoothAdapter.isEnabled) {
+                pendingBluetoothAction = "community_relay"
+                bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                return@rememberLauncherForActivityResult
+            }
             coroutineScope.launch {
                 relayLoading = true
                 try {
@@ -899,16 +906,6 @@ fun PhoneFinderApp() {
 
     fun setCommunityRelay(enabled: Boolean) {
         if (enabled) {
-            val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-            if (bluetoothAdapter == null) {
-                relayMessage = "Bluetooth is not available on this device."
-                return
-            }
-            if (!bluetoothAdapter.isEnabled) {
-                pendingBluetoothAction = "community_relay"
-                bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-                return
-            }
             if (signedInUser == null) {
                 relayMessage = "Sign in to enable Community Relay."
                 selectedTab = "Account"
