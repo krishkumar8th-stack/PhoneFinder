@@ -148,7 +148,6 @@ fun PhoneFinderApp() {
             bluetoothActionReady = pendingBluetoothAction
         } else {
             relayMessage = "Bluetooth enable request was cancelled. Turn Bluetooth on to use BLE features."
-            locationText = "Bluetooth is OFF. Lost Mode BLE is unavailable."
             pendingBluetoothAction = null
         }
     }
