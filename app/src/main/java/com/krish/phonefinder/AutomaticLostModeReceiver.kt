@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -26,7 +27,20 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
                 }
                 beginVerification(context, "Airplane Mode enabled")
             }
-            ACTION_TIMEOUT -> activateLostMode(context)
+            ACTION_TEST_TRIGGER -> {
+                val isDebuggable =
+                    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                if (isDebuggable) {
+                    Log.i(TAG, "Debug test trigger received")
+                    beginVerification(context, "Debug test trigger")
+                } else {
+                    Log.w(TAG, "Ignoring test trigger in non-debuggable build")
+                }
+            }
+            ACTION_TIMEOUT -> {
+                Log.i(TAG, "Verification timeout; activating Lost Mode")
+                activateLostMode(context)
+            }
         }
     }
 
@@ -106,6 +120,7 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "AutomaticLostMode"
         const val ACTION_TIMEOUT = "com.krish.phonefinder.AUTO_LOST_MODE_TIMEOUT"
+        const val ACTION_TEST_TRIGGER = "com.krish.phonefinder.TEST_AIRPLANE_TRIGGER"
         const val EXTRA_REASON = "automatic_trigger_reason"
         const val PREFS = "phone_finder_tracking"
         const val KEY_PENDING = "automatic_verification_pending"
