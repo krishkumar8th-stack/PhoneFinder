@@ -732,7 +732,15 @@ fun PhoneFinderApp() {
                  ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
             if (locationAllowed) {
                 if (!beaconPermissionAllowed) locationText = "Location tracking active; BLE beacon permission is needed for community finding."
-                startTracking()
+                val bluetoothAdapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+                if (bluetoothAdapter == null) {
+                    locationText = "Bluetooth is not available on this device."
+                } else if (!bluetoothAdapter.isEnabled) {
+                    pendingBluetoothAction = "lost_mode"
+                    bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                } else {
+                    startTrackingService()
+                }
             } else {
                 locationText = "Location permission denied"
             }
