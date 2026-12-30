@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 
 /**
@@ -16,9 +17,13 @@ import androidx.core.app.NotificationCompat
  */
 class AutomaticLostModeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        Log.i(TAG, "onReceive action=${intent?.action}, airplaneState=${intent?.getBooleanExtra("state", false)}")
         when (intent?.action) {
             Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
-                if (!intent.getBooleanExtra("state", false)) return
+                if (!intent.getBooleanExtra("state", false)) {
+                    Log.i(TAG, "Airplane Mode disabled; ignoring")
+                    return
+                }
                 beginVerification(context, "Airplane Mode enabled")
             }
             ACTION_TIMEOUT -> activateLostMode(context)
@@ -26,10 +31,15 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
     }
 
     private fun beginVerification(context: Context, reason: String) {
-        if (!LocalSecurityCodeStore.isConfigured(context)) return
+        val configured = LocalSecurityCodeStore.isConfigured(context)
+        Log.i(TAG, "beginVerification reason=$reason, localCodeConfigured=$configured")
+        if (!configured) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_PENDING, false) ||
-            prefs.getBoolean("lost_mode_active", false)) return
+            prefs.getBoolean("lost_mode_active", false)) {
+            Log.i(TAG, "Skipped: pending=${prefs.getBoolean(KEY_PENDING, false)}, lostMode=${prefs.getBoolean("lost_mode_active", false)}")
+            return
+        }
 
         val deadline = System.currentTimeMillis() + WINDOW_MS
         prefs.edit().putBoolean(KEY_PENDING, true)
@@ -77,6 +87,7 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        Log.i(TAG, "Posting verification notification; notificationsEnabled=${manager.areNotificationsEnabled()}")
         manager.notify(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, channelId)
@@ -93,6 +104,7 @@ class AutomaticLostModeReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val TAG = "AutomaticLostMode"
         const val ACTION_TIMEOUT = "com.krish.phonefinder.AUTO_LOST_MODE_TIMEOUT"
         const val EXTRA_REASON = "automatic_trigger_reason"
         const val PREFS = "phone_finder_tracking"
