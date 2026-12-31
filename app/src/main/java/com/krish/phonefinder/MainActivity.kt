@@ -366,6 +366,15 @@ fun PhoneFinderApp() {
         }
     }
 
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == "Lost Phone Status") {
+            while (true) {
+                fetchCurrentLocation()
+                delay(15_000L)
+            }
+        }
+    }
+
     LaunchedEffect(selectedTab, verifiedLostPhoneEmail, verifiedLostPhoneCode) {
         val email = verifiedLostPhoneEmail
         val code = verifiedLostPhoneCode
@@ -1600,6 +1609,8 @@ fun PhoneFinderApp() {
                     loading = lostPhoneStatusLoading,
                     message = lostPhoneStatusMessage,
                     result = lostPhoneStatusResult,
+                    localLatitude = latitude?.toDoubleOrNull(),
+                    localLongitude = longitude?.toDoubleOrNull(),
                     onVerify = { email, code ->
                         coroutineScope.launch {
                             lostPhoneStatusLoading = true
