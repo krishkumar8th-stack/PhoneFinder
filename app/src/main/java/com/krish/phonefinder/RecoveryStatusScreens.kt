@@ -72,6 +72,8 @@ fun LostPhoneStatusScreen(
     loading: Boolean,
     message: String?,
     result: JSONObject?,
+    localLatitude: Double?,
+    localLongitude: Double?,
     onVerify: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -132,8 +134,8 @@ fun LostPhoneStatusScreen(
             if (points.isNotEmpty()) {
                 Text("Location map & history", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 PhoneFinderMap(
-                    localLatitude = null,
-                    localLongitude = null,
+                    localLatitude = localLatitude,
+                    localLongitude = localLongitude,
                     remoteLatitude = points.last().latitude,
                     remoteLongitude = points.last().longitude,
                     locationHistory = points,
