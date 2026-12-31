@@ -366,15 +366,6 @@ fun PhoneFinderApp() {
         }
     }
 
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == "Lost Phone Status") {
-            while (true) {
-                fetchCurrentLocation()
-                delay(15_000L)
-            }
-        }
-    }
-
     LaunchedEffect(selectedTab, verifiedLostPhoneEmail, verifiedLostPhoneCode) {
         val email = verifiedLostPhoneEmail
         val code = verifiedLostPhoneCode
@@ -604,6 +595,15 @@ fun PhoneFinderApp() {
 
         } catch (e: SecurityException) {
             locationText = "Location permission required"
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == "Lost Phone Status") {
+            while (true) {
+                fetchCurrentLocation()
+                delay(15_000L)
+            }
         }
     }
 
