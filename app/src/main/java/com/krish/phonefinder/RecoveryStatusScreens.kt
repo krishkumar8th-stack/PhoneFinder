@@ -131,13 +131,13 @@ fun LostPhoneStatusScreen(
                     Text("Community Relay sightings: ${result.optJSONArray("sightings")?.length() ?: 0}", color = muted, fontSize = 12.sp)
                 }
             }
-            if (points.isNotEmpty()) {
+            if (points.isNotEmpty() || (localLatitude != null && localLongitude != null)) {
                 Text("Location map & history", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 PhoneFinderMap(
                     localLatitude = localLatitude,
                     localLongitude = localLongitude,
-                    remoteLatitude = points.last().latitude,
-                    remoteLongitude = points.last().longitude,
+                    remoteLatitude = points.lastOrNull()?.latitude,
+                    remoteLongitude = points.lastOrNull()?.longitude,
                     locationHistory = points,
                     isTracking = result.optBoolean("lostModeActive"),
                     isDark = isDark,
@@ -145,7 +145,7 @@ fun LostPhoneStatusScreen(
                 )
                 Text("LIVE = direct GPS from the lost phone. RELAY = approximate location of a finder phone when it detected the signal, not the exact lost-phone location.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
             } else {
-                Text("No location has reached the server yet. The status will show a map when GPS or relay data is uploaded.", color = muted, fontSize = 12.sp)
+                Text("Waiting for GPS permission or a location fix on this tracking phone. The map will appear as soon as a location is available.", color = muted, fontSize = 12.sp)
             }
         }
     }
