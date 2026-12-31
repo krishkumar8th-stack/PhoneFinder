@@ -49,6 +49,9 @@ import org.maplibre.android.maps.MapView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
@@ -236,6 +239,7 @@ fun PhoneFinderMap(
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
     var combinedMarker by remember { mutableStateOf<Marker?>(null) }
     var historyPolyline by remember { mutableStateOf<Polyline?>(null) }
+    var historyMarkers by remember { mutableStateOf<List<Marker>>(emptyList()) }
     var remoteCameraAdjusted by remember { mutableStateOf(false) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
 
@@ -370,6 +374,24 @@ fun PhoneFinderMap(
                 .filter { it.latitude.isFinite() && it.longitude.isFinite() &&
                     it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
                 .sortedBy { it.timestamp }
+
+            // Keep a numbered pin at each historical point so the movement path
+            // can be followed in chronological order (A → B → C ...).
+            historyMarkers.forEach { currentMap.removeMarker(it) }
+            historyMarkers = orderedHistory.takeLast(100).mapIndexed { index, point ->
+                val label = if (index < 26) ('A'.code + index).toChar().toString() else "P${index + 1}"
+                val sourceLabel = if (point.source == "LIVE") "Direct GPS from lost phone"
+                                  else "Approximate Community Relay detection"
+                val timeLabel = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
+                    .format(Date(point.timestamp))
+                currentMap.addMarker(
+                    MarkerOptions()
+                        .position(LatLng(point.latitude, point.longitude))
+                        .title("Point $label")
+                        .snippet("$sourceLabel • $timeLabel")
+                )
+            }
+
             if (orderedHistory.size >= 2) {
                 val routePoints = orderedHistory.map { LatLng(it.latitude, it.longitude) }
                 historyPolyline = currentMap.addPolyline(
