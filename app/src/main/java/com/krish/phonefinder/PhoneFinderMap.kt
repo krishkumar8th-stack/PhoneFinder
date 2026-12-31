@@ -211,6 +211,51 @@ private suspend fun searchPhotonPlaces(
     }
 }
 
+private data class DrivingRoute(
+    val points: List<LatLng>,
+    val distanceKm: Double,
+    val durationMinutes: Double
+)
+
+private suspend fun fetchDrivingRoute(
+    startLatitude: Double,
+    startLongitude: Double,
+    endLatitude: Double,
+    endLongitude: Double
+): DrivingRoute = withContext(Dispatchers.IO) {
+    val url = URL(
+        "https://router.project-osrm.org/route/v1/driving/" +
+            "$startLongitude,$startLatitude;$endLongitude,$endLatitude?overview=full&geometries=geojson"
+    )
+    val connection = url.openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val route = JSONObject(body).optJSONArray("routes")?.optJSONObject(0)
+            ?: throw Exception("No driving route found for this destination.")
+        val coordinates = route.optJSONObject("geometry")?.optJSONArray("coordinates")
+            ?: throw Exception("Route geometry is unavailable.")
+        val points = (0 until coordinates.length()).mapNotNull { index ->
+            val pair = coordinates.optJSONArray(index) ?: return@mapNotNull null
+            if (pair.length() < 2) return@mapNotNull null
+            val longitude = pair.optDouble(0, Double.NaN)
+            val latitude = pair.optDouble(1, Double.NaN)
+            if (!latitude.isFinite() || !longitude.isFinite()) null
+            else LatLng(latitude, longitude)
+        }
+        if (points.size < 2) throw Exception("The route could not be drawn.")
+        DrivingRoute(
+            points = points,
+            distanceKm = route.optDouble("distance") / 1000.0,
+            durationMinutes = route.optDouble("duration") / 60.0
+        )
+    } finally {
+        connection.disconnect()
+    }
+}
+
 @Composable
 fun PhoneFinderMap(
     localLatitude: Double?,
@@ -260,6 +305,10 @@ fun PhoneFinderMap(
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var selectedPlace by remember { mutableStateOf<String?>(null) }
+    var selectedPlaceCoordinates by remember { mutableStateOf<LatLng?>(null) }
+    var navigationPolyline by remember { mutableStateOf<Polyline?>(null) }
+    var routeSummary by remember { mutableStateOf<String?>(null) }
+    var routeLoading by remember { mutableStateOf(false) }
 
     val searchCardColor = if (isDark) {
         Color(0xFF182438)
@@ -330,6 +379,46 @@ fun PhoneFinderMap(
                 Log.e("PhoneFinderSearch", "Search failed", e)
             } finally {
                 searchLoading = false
+            }
+        }
+    }
+
+    fun requestDestinationRoute() {
+        val startLat = localLatitude
+        val startLon = localLongitude
+        val destination = selectedPlaceCoordinates
+        if (startLat == null || startLon == null || destination == null) {
+            routeSummary = "Current phone location or destination is unavailable."
+            return
+        }
+        routeLoading = true
+        routeSummary = "Finding the best driving route…"
+        scope.launch {
+            try {
+                val route = fetchDrivingRoute(
+                    startLat, startLon, destination.latitude, destination.longitude
+                )
+                val currentMap = map
+                if (currentMap != null && styleLoaded) {
+                    navigationPolyline?.let { currentMap.removePolyline(it) }
+                    navigationPolyline = currentMap.addPolyline(
+                        PolylineOptions()
+                            .addAll(route.points)
+                            .color(AndroidColor.rgb(40, 125, 245))
+                            .width(6f)
+                            .alpha(0.95f)
+                    )
+                    currentMap.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(destination, 14.0),
+                        900
+                    )
+                }
+                routeSummary = "Driving route • ${"%.1f".format(route.distanceKm)} km • " +
+                    "${route.durationMinutes.toInt()} min (estimate)"
+            } catch (error: Exception) {
+                routeSummary = error.message ?: "Could not calculate driving route."
+            } finally {
+                routeLoading = false
             }
         }
     }
@@ -696,6 +785,8 @@ fun PhoneFinderMap(
                                         }
 
                                         selectedPlace = place.name
+                                        selectedPlaceCoordinates = position
+                                        routeSummary = null
                                         searchResults = emptyList()
                                         searchError = null
                                     }
@@ -748,20 +839,25 @@ fun PhoneFinderMap(
                 fontWeight = FontWeight.Bold
             )
 
-            selectedPlace?.let {
-                Text(
-                    "Selected: $it",
+            selectedPlace?.let { placeName ->
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 55.dp)
-                        .background(
-                            Color.Black.copy(alpha = 0.8f),
-                            RoundedCornerShape(10.dp)
-                        )
-                        .padding(10.dp),
-                    color = Color.White,
-                    fontSize = 12.sp
-                )
+                        .padding(bottom = 55.dp, start = 12.dp, end = 12.dp)
+                        .background(Color.Black.copy(alpha = 0.88f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Destination: $placeName", color = Color.White, fontSize = 12.sp)
+                    routeSummary?.let { Text(it, color = Color.White, fontSize = 11.sp) }
+                    Button(
+                        onClick = { requestDestinationRoute() },
+                        enabled = !routeLoading && localLatitude != null && selectedPlaceCoordinates != null
+                    ) {
+                        Text(if (routeLoading) "Calculating route…" else "Start riding route")
+                    }
+                }
             }
 
             Column(
