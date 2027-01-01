@@ -291,6 +291,7 @@ fun PhoneFinderApp() {
     }
 
     var selectedRelayToken by remember { mutableStateOf<String?>(null) }
+    var selectedCloudDeviceTracking by remember { mutableStateOf(false) }
 
     var isTracking by remember {
         mutableStateOf(
@@ -1364,7 +1365,7 @@ fun PhoneFinderApp() {
                             remoteLatitude = remoteLatitude,
                             remoteLongitude = remoteLongitude,
                             locationHistory = mapLocationHistory,
-                            isTracking = isTracking,
+                            isTracking = isTracking || selectedCloudDeviceTracking,
                             isDark = isDark,
                             isPreview = false,
                             modifier = Modifier.fillMaxSize()
@@ -1591,6 +1592,10 @@ fun PhoneFinderApp() {
                     onOpenMap = { deviceId ->
                         selectedCloudDeviceId = deviceId
                         selectedRelayToken = null
+                        selectedCloudDeviceTracking = (0 until myStatusDevices.length())
+                            .mapNotNull { myStatusDevices.optJSONObject(it) }
+                            .firstOrNull { it.optString("deviceId") == deviceId }
+                            ?.optBoolean("lostModeActive") == true
                         selectedTab = "Map"
                     },
                     modifier = Modifier.padding(padding)
