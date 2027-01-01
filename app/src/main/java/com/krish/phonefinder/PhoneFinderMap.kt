@@ -430,9 +430,14 @@ fun PhoneFinderMap(
                 view.getMapAsync { mapLibreMap ->
                     if (map == null) {
                         map = mapLibreMap
-                        mapLibreMap.setStyle(
+                        val mapTilerKey = BuildConfig.MAPTILER_API_KEY.trim()
+                        val mapStyleUrl = if (mapTilerKey.isNotEmpty()) {
+                            "https://api.maptiler.com/maps/hybrid-v4/style.json?key=$mapTilerKey"
+                        } else {
+                            // Keep the no-key OpenFreeMap fallback for local builds without a MapTiler key.
                             "https://tiles.openfreemap.org/styles/liberty"
-                        ) {
+                        }
+                        mapLibreMap.setStyle(mapStyleUrl) {
                             styleLoaded = true
                         }
                     }
