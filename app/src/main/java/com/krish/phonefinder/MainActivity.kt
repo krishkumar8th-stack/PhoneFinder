@@ -361,7 +361,7 @@ fun PhoneFinderApp() {
                         myStatusSecurityCodeSet = status.optJSONObject("account")?.optBoolean("securityCodeSet") == true
                     }
                     .onFailure { myStatusMessage = it.message ?: "My Status refresh failed." }
-                delay(15_000L)
+                delay(5_000L)
             }
         }
     }
@@ -370,11 +370,12 @@ fun PhoneFinderApp() {
         val email = verifiedLostPhoneEmail
         val code = verifiedLostPhoneCode
         if (selectedTab == "Lost Phone Status" && email != null && code != null) {
+            // Refresh immediately after verification, then keep the recovery feed current.
             while (true) {
-                delay(15_000L)
                 runCatching { authRepository.verifyLostPhoneStatus(email, code) }
-                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Status updated automatically." }
-                    .onFailure { lostPhoneStatusMessage = it.message ?: "Automatic status refresh failed." }
+                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Live status connected • updating every 5 seconds." }
+                    .onFailure { lostPhoneStatusMessage = it.message ?: "Live status refresh failed." }
+                delay(5_000L)
             }
         }
     }
@@ -486,7 +487,12 @@ fun PhoneFinderApp() {
                         "${it.source}:${it.timestamp}:${it.latitude}:${it.longitude}"
                     }.sortedBy { it.timestamp }.takeLast(200)
                     mapLocationHistory = ordered
-                    ordered.lastOrNull()?.let { latest ->
+                    val latestLive = ordered.lastOrNull { it.source == "LIVE" }
+                    val latestRelay = ordered.lastOrNull { it.source == "RELAY" }
+                    val liveIsFresh = latestLive != null &&
+                        System.currentTimeMillis() - latestLive.timestamp <= 90_000L
+                    val latestForMap = if (liveIsFresh) latestLive else latestRelay
+                    latestForMap?.let { latest ->
                         remoteLatitude = latest.latitude
                         remoteLongitude = latest.longitude
                     } ?: run {
@@ -494,7 +500,7 @@ fun PhoneFinderApp() {
                         remoteLongitude = null
                     }
                 }
-                delay(15_000L)
+                delay(5_000L)
             }
         }
     }
