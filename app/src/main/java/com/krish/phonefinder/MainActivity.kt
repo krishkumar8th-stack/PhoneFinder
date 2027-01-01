@@ -291,6 +291,7 @@ fun PhoneFinderApp() {
     }
 
     var selectedRelayToken by remember { mutableStateOf<String?>(null) }
+    var selectedCloudDeviceTracking by remember { mutableStateOf(false) }
 
     var isTracking by remember {
         mutableStateOf(
@@ -361,7 +362,7 @@ fun PhoneFinderApp() {
                         myStatusSecurityCodeSet = status.optJSONObject("account")?.optBoolean("securityCodeSet") == true
                     }
                     .onFailure { myStatusMessage = it.message ?: "My Status refresh failed." }
-                delay(15_000L)
+                delay(5_000L)
             }
         }
     }
@@ -370,11 +371,12 @@ fun PhoneFinderApp() {
         val email = verifiedLostPhoneEmail
         val code = verifiedLostPhoneCode
         if (selectedTab == "Lost Phone Status" && email != null && code != null) {
+            // Refresh immediately after verification, then keep the recovery feed current.
             while (true) {
-                delay(15_000L)
                 runCatching { authRepository.verifyLostPhoneStatus(email, code) }
-                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Status updated automatically." }
-                    .onFailure { lostPhoneStatusMessage = it.message ?: "Automatic status refresh failed." }
+                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Live status connected • updating every 5 seconds." }
+                    .onFailure { lostPhoneStatusMessage = it.message ?: "Live status refresh failed." }
+                delay(5_000L)
             }
         }
     }
@@ -486,7 +488,12 @@ fun PhoneFinderApp() {
                         "${it.source}:${it.timestamp}:${it.latitude}:${it.longitude}"
                     }.sortedBy { it.timestamp }.takeLast(200)
                     mapLocationHistory = ordered
-                    ordered.lastOrNull()?.let { latest ->
+                    val latestLive = ordered.lastOrNull { it.source == "LIVE" }
+                    val latestRelay = ordered.lastOrNull { it.source == "RELAY" }
+                    val liveIsFresh = latestLive != null &&
+                        System.currentTimeMillis() - latestLive.timestamp <= 90_000L
+                    val latestForMap = if (liveIsFresh) latestLive else latestRelay
+                    latestForMap?.let { latest ->
                         remoteLatitude = latest.latitude
                         remoteLongitude = latest.longitude
                     } ?: run {
@@ -494,7 +501,7 @@ fun PhoneFinderApp() {
                         remoteLongitude = null
                     }
                 }
-                delay(15_000L)
+                delay(5_000L)
             }
         }
     }
@@ -595,6 +602,15 @@ fun PhoneFinderApp() {
 
         } catch (e: SecurityException) {
             locationText = "Location permission required"
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == "Lost Phone Status") {
+            while (true) {
+                fetchCurrentLocation()
+                delay(15_000L)
+            }
         }
     }
 
@@ -1349,7 +1365,7 @@ fun PhoneFinderApp() {
                             remoteLatitude = remoteLatitude,
                             remoteLongitude = remoteLongitude,
                             locationHistory = mapLocationHistory,
-                            isTracking = isTracking,
+                            isTracking = isTracking || selectedCloudDeviceTracking,
                             isDark = isDark,
                             isPreview = false,
                             modifier = Modifier.fillMaxSize()
@@ -1576,6 +1592,10 @@ fun PhoneFinderApp() {
                     onOpenMap = { deviceId ->
                         selectedCloudDeviceId = deviceId
                         selectedRelayToken = null
+                        selectedCloudDeviceTracking = (0 until myStatusDevices.length())
+                            .mapNotNull { myStatusDevices.optJSONObject(it) }
+                            .firstOrNull { it.optString("deviceId") == deviceId }
+                            ?.optBoolean("lostModeActive") == true
                         selectedTab = "Map"
                     },
                     modifier = Modifier.padding(padding)
@@ -1600,6 +1620,8 @@ fun PhoneFinderApp() {
                     loading = lostPhoneStatusLoading,
                     message = lostPhoneStatusMessage,
                     result = lostPhoneStatusResult,
+                    localLatitude = latitude?.toDoubleOrNull(),
+                    localLongitude = longitude?.toDoubleOrNull(),
                     onVerify = { email, code ->
                         coroutineScope.launch {
                             lostPhoneStatusLoading = true

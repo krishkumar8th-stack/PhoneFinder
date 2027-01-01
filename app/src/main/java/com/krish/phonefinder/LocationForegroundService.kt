@@ -234,11 +234,13 @@ class LocationForegroundService : Service() {
                 updateBluetoothNotification(false)
             }
 
+            // A 5-second foreground GPS cadence makes the cloud recovery marker
+            // visibly follow movement while Lost Mode is active.
             val request = LocationRequest.Builder(
                 Priority.PRIORITY_HIGH_ACCURACY,
-                15000L
+                5000L
             )
-                .setMinUpdateIntervalMillis(5000L)
+                .setMinUpdateIntervalMillis(3000L)
                 .setWaitForAccurateLocation(true)
                 .build()
 

@@ -208,6 +208,51 @@ private suspend fun searchPhotonPlaces(
     }
 }
 
+private data class DrivingRoute(
+    val points: List<LatLng>,
+    val distanceKm: Double,
+    val durationMinutes: Double
+)
+
+private suspend fun fetchDrivingRoute(
+    startLatitude: Double,
+    startLongitude: Double,
+    endLatitude: Double,
+    endLongitude: Double
+): DrivingRoute = withContext(Dispatchers.IO) {
+    val url = URL(
+        "https://router.project-osrm.org/route/v1/driving/" +
+            "$startLongitude,$startLatitude;$endLongitude,$endLatitude?overview=full&geometries=geojson"
+    )
+    val connection = url.openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val route = JSONObject(body).optJSONArray("routes")?.optJSONObject(0)
+            ?: throw Exception("No driving route found for this destination.")
+        val coordinates = route.optJSONObject("geometry")?.optJSONArray("coordinates")
+            ?: throw Exception("Route geometry is unavailable.")
+        val points = (0 until coordinates.length()).mapNotNull { index ->
+            val pair = coordinates.optJSONArray(index) ?: return@mapNotNull null
+            if (pair.length() < 2) return@mapNotNull null
+            val longitude = pair.optDouble(0, Double.NaN)
+            val latitude = pair.optDouble(1, Double.NaN)
+            if (!latitude.isFinite() || !longitude.isFinite()) null
+            else LatLng(latitude, longitude)
+        }
+        if (points.size < 2) throw Exception("The route could not be drawn.")
+        DrivingRoute(
+            points = points,
+            distanceKm = route.optDouble("distance") / 1000.0,
+            durationMinutes = route.optDouble("duration") / 60.0
+        )
+    } finally {
+        connection.disconnect()
+    }
+}
+
 @Composable
 fun PhoneFinderMap(
     localLatitude: Double?,
@@ -256,6 +301,10 @@ fun PhoneFinderMap(
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var selectedPlace by remember { mutableStateOf<String?>(null) }
+    var selectedPlaceCoordinates by remember { mutableStateOf<LatLng?>(null) }
+    var navigationPolyline by remember { mutableStateOf<Polyline?>(null) }
+    var routeSummary by remember { mutableStateOf<String?>(null) }
+    var routeLoading by remember { mutableStateOf(false) }
 
     val searchCardColor = if (isDark) {
         Color(0xFF182438)
@@ -330,6 +379,46 @@ fun PhoneFinderMap(
         }
     }
 
+    fun requestDestinationRoute() {
+        val startLat = localLatitude
+        val startLon = localLongitude
+        val destination = selectedPlaceCoordinates
+        if (startLat == null || startLon == null || destination == null) {
+            routeSummary = "Current phone location or destination is unavailable."
+            return
+        }
+        routeLoading = true
+        routeSummary = "Finding the best driving route…"
+        scope.launch {
+            try {
+                val route = fetchDrivingRoute(
+                    startLat, startLon, destination.latitude, destination.longitude
+                )
+                val currentMap = map
+                if (currentMap != null && styleLoaded) {
+                    navigationPolyline?.let { currentMap.removePolyline(it) }
+                    navigationPolyline = currentMap.addPolyline(
+                        PolylineOptions()
+                            .addAll(route.points)
+                            .color(AndroidColor.rgb(40, 125, 245))
+                            .width(6f)
+                            .alpha(0.95f)
+                    )
+                    currentMap.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(destination, 14.0),
+                        900
+                    )
+                }
+                routeSummary = "Driving route • ${"%.1f".format(route.distanceKm)} km • " +
+                    "${route.durationMinutes.toInt()} min (estimate)"
+            } catch (error: Exception) {
+                routeSummary = error.message ?: "Could not calculate driving route."
+            } finally {
+                routeLoading = false
+            }
+        }
+    }
+
     Box(modifier = modifier) {
 
         AndroidView(
@@ -370,16 +459,36 @@ fun PhoneFinderMap(
                 .filter { it.latitude.isFinite() && it.longitude.isFinite() &&
                     it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
                 .sortedBy { it.timestamp }
-            if (orderedHistory.size >= 2) {
-                val routePoints = orderedHistory.map { LatLng(it.latitude, it.longitude) }
-                historyPolyline = currentMap.addPolyline(
-                    PolylineOptions()
-                        .addAll(routePoints)
-                        .color(AndroidColor.rgb(255, 170, 45))
-                        .width(4f)
-                        .alpha(0.88f)
-                )
+
+            // Community Relay sightings are finder-phone detection locations, not
+            // a continuous route travelled by the lost phone. Never connect them
+            // with a polyline or render every repeated sighting as a map pin.
+
+            // Draw movement only from direct GPS samples uploaded by the lost phone.
+            // Ignore tiny GPS jitter so the path does not become a dense zig-zag.
+            val liveHistory = orderedHistory.filter { it.source == "LIVE" }
+            val liveRoutePoints = mutableListOf<LatLng>()
+            liveHistory.forEachIndexed { index, point ->
+                val candidate = LatLng(point.latitude, point.longitude)
+                val previous = liveRoutePoints.lastOrNull()
+                val isLatest = index == liveHistory.lastIndex
+                if (previous == null ||
+                    distanceBetweenMeters(
+                        previous.latitude, previous.longitude,
+                        candidate.latitude, candidate.longitude
+                    ) >= 12.0 || isLatest
+                ) {
+                    if (previous == null ||
+                        previous.latitude != candidate.latitude ||
+                        previous.longitude != candidate.longitude
+                    ) {
+                        liveRoutePoints.add(candidate)
+                    }
+                }
             }
+
+            // Do not draw a historical trail on the general Map tab yet.
+            // A continuous route will be added with the verified live-tracking feed.
             val latestHistoryPoint = orderedHistory.lastOrNull()
             val latestSourceLabel = when (latestHistoryPoint?.source) {
                 "LIVE" -> "Direct GPS from Lost Phone"
@@ -505,17 +614,20 @@ fun PhoneFinderMap(
                 remoteCameraAdjusted = true
             }
 
-            if (
-                isTracking &&
-                localLatitude != null &&
-                localLongitude != null
-            ) {
-                currentMap.animateCamera(
-                    CameraUpdateFactory.newLatLng(
-                        LatLng(localLatitude, localLongitude)
-                    ),
-                    800
-                )
+            if (isTracking) {
+                // During recovery, follow the lost phone's live marker first.
+                // If no remote fix exists yet, keep the tracker phone in view.
+                val followTarget = when {
+                    hasRemote -> LatLng(remoteLatitude!!, remoteLongitude!!)
+                    hasLocal -> LatLng(localLatitude!!, localLongitude!!)
+                    else -> null
+                }
+                followTarget?.let { target ->
+                    currentMap.animateCamera(
+                        CameraUpdateFactory.newLatLng(target),
+                        650
+                    )
+                }
             }
         }
 
@@ -674,6 +786,8 @@ fun PhoneFinderMap(
                                         }
 
                                         selectedPlace = place.name
+                                        selectedPlaceCoordinates = position
+                                        routeSummary = null
                                         searchResults = emptyList()
                                         searchError = null
                                     }
@@ -726,20 +840,25 @@ fun PhoneFinderMap(
                 fontWeight = FontWeight.Bold
             )
 
-            selectedPlace?.let {
-                Text(
-                    "Selected: $it",
+            selectedPlace?.let { placeName ->
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 55.dp)
-                        .background(
-                            Color.Black.copy(alpha = 0.8f),
-                            RoundedCornerShape(10.dp)
-                        )
-                        .padding(10.dp),
-                    color = Color.White,
-                    fontSize = 12.sp
-                )
+                        .padding(bottom = 55.dp, start = 12.dp, end = 12.dp)
+                        .background(Color.Black.copy(alpha = 0.88f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Destination: $placeName", color = Color.White, fontSize = 12.sp)
+                    routeSummary?.let { Text(it, color = Color.White, fontSize = 11.sp) }
+                    Button(
+                        onClick = { requestDestinationRoute() },
+                        enabled = !routeLoading && localLatitude != null && selectedPlaceCoordinates != null
+                    ) {
+                        Text(if (routeLoading) "Calculating route…" else "Start riding route")
+                    }
+                }
             }
 
             Column(
@@ -807,8 +926,8 @@ fun PhoneFinderMap(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "━ Path",
-                    color = Color(0xFFFFB347),
+                    "● Live GPS only",
+                    color = Color(0xFF80BFFF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
