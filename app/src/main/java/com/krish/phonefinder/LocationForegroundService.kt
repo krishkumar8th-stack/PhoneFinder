@@ -19,7 +19,6 @@ import android.os.IBinder
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Looper
-import android.os.SystemClock
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.util.Log
@@ -39,8 +38,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 class LocationForegroundService : Service() {
 
@@ -52,8 +49,6 @@ class LocationForegroundService : Service() {
     }
 
     private var isTracking = false
-    private var lastCloudUploadAt = 0L
-    private val cloudUploadMutex = Mutex()
     private var alarmRingtone: Ringtone? = null
     private var alarmStopAt = 0L
 
@@ -77,30 +72,21 @@ class LocationForegroundService : Service() {
                             )
                         )
 
-                        // Upload direct Lost Mode GPS independently of the Activity.
-                        // Serialize uploads and cap cloud writes to one every 8 seconds;
-                        // failed/offline attempts are retried on the next GPS sample.
+                        // Upload every fresh Lost Mode GPS sample immediately; no extra
+                        // cloud-side throttle. The foreground GPS request controls cadence.
                         val deviceId = trackingPreferences()
                             .getString(KEY_REGISTERED_DEVICE_ID, null)
-                        if (!deviceId.isNullOrBlank()) {
-                            cloudUploadMutex.withLock {
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - lastCloudUploadAt >= CLOUD_UPLOAD_INTERVAL_MS &&
-                                    hasValidatedInternet()
-                                ) {
-                                    try {
-                                        AuthRepository(applicationContext).uploadLocation(
-                                            deviceId,
-                                            location.latitude,
-                                            location.longitude,
-                                            "lost_mode"
-                                        )
-                                        lastCloudUploadAt = SystemClock.elapsedRealtime()
-                                        Log.d(TAG, "Direct GPS location synced to cloud")
-                                    } catch (error: Exception) {
-                                        Log.w(TAG, "Live cloud location upload deferred: ${error.message}")
-                                    }
-                                }
+                        if (!deviceId.isNullOrBlank() && hasValidatedInternet()) {
+                            try {
+                                AuthRepository(applicationContext).uploadLocation(
+                                    deviceId,
+                                    location.latitude,
+                                    location.longitude,
+                                    "lost_mode"
+                                )
+                                Log.d(TAG, "Direct GPS location synced to cloud")
+                            } catch (error: Exception) {
+                                Log.w(TAG, "Live cloud location upload deferred: ${error.message}")
                             }
                         }
 
@@ -462,7 +448,6 @@ class LocationForegroundService : Service() {
             "phone_finder_tracking"
 
         private const val NOTIFICATION_ID = 1001
-        private const val CLOUD_UPLOAD_INTERVAL_MS = 8_000L
 
         private const val TAG = "PhoneFinder"
     }
