@@ -464,31 +464,42 @@ fun PhoneFinderMap(
                     it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
                 .sortedBy { it.timestamp }
 
-            // Keep a numbered pin at each historical point so the movement path
-            // can be followed in chronological order (A → B → C ...).
+            // Community Relay sightings are finder-phone detection locations, not
+            // a continuous route travelled by the lost phone. Never connect them
+            // with a polyline or render every repeated sighting as a map pin.
             historyMarkers.forEach { currentMap.removeMarker(it) }
-            historyMarkers = orderedHistory.takeLast(100).mapIndexed { index, point ->
-                val label = if (index < 26) ('A'.code + index).toChar().toString() else "P${index + 1}"
-                val sourceLabel = if (point.source == "LIVE") "Direct GPS from lost phone"
-                                  else "Approximate Community Relay detection"
-                val timeLabel = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
-                    .format(Date(point.timestamp))
-                currentMap.addMarker(
-                    MarkerOptions()
-                        .position(LatLng(point.latitude, point.longitude))
-                        .title("Point $label")
-                        .snippet("$sourceLabel • $timeLabel")
-                )
+            historyMarkers = emptyList()
+
+            // Draw movement only from direct GPS samples uploaded by the lost phone.
+            // Ignore tiny GPS jitter so the path does not become a dense zig-zag.
+            val liveHistory = orderedHistory.filter { it.source == "LIVE" }
+            val liveRoutePoints = mutableListOf<LatLng>()
+            liveHistory.forEachIndexed { index, point ->
+                val candidate = LatLng(point.latitude, point.longitude)
+                val previous = liveRoutePoints.lastOrNull()
+                val isLatest = index == liveHistory.lastIndex
+                if (previous == null ||
+                    distanceBetweenMeters(
+                        previous.latitude, previous.longitude,
+                        candidate.latitude, candidate.longitude
+                    ) >= 12.0 || isLatest
+                ) {
+                    if (previous == null ||
+                        previous.latitude != candidate.latitude ||
+                        previous.longitude != candidate.longitude
+                    ) {
+                        liveRoutePoints.add(candidate)
+                    }
+                }
             }
 
-            if (orderedHistory.size >= 2) {
-                val routePoints = orderedHistory.map { LatLng(it.latitude, it.longitude) }
+            if (liveRoutePoints.size >= 2) {
                 historyPolyline = currentMap.addPolyline(
                     PolylineOptions()
-                        .addAll(routePoints)
-                        .color(AndroidColor.rgb(255, 170, 45))
-                        .width(4f)
-                        .alpha(0.88f)
+                        .addAll(liveRoutePoints)
+                        .color(AndroidColor.rgb(40, 125, 245))
+                        .width(5f)
+                        .alpha(0.9f)
                 )
             }
             val latestHistoryPoint = orderedHistory.lastOrNull()
