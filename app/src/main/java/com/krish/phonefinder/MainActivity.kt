@@ -374,9 +374,9 @@ fun PhoneFinderApp() {
             // Refresh immediately after verification, then keep the recovery feed current.
             while (true) {
                 runCatching { authRepository.verifyLostPhoneStatus(email, code) }
-                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Live status connected • updating every 5 seconds." }
+                    .onSuccess { lostPhoneStatusResult = it; lostPhoneStatusMessage = "Live status connected • checking every 2.5 seconds." }
                     .onFailure { lostPhoneStatusMessage = it.message ?: "Live status refresh failed." }
-                delay(5_000L)
+                delay(2_500L)
             }
         }
     }
