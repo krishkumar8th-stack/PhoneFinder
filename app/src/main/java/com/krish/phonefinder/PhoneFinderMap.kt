@@ -42,6 +42,7 @@ import org.maplibre.android.annotations.Polyline
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.annotations.Icon
 import org.maplibre.android.annotations.IconFactory
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -295,6 +296,7 @@ fun PhoneFinderMap(
     }
 
     var cameraInitialized by remember { mutableStateOf(false) }
+    var is3DMode by remember { mutableStateOf(false) }
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<PlaceResult>>(emptyList()) }
@@ -867,6 +869,26 @@ fun PhoneFinderMap(
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                MapControlButton(if (is3DMode) "2D" else "3D", "Toggle 3D building view", isDark) {
+                    is3DMode = !is3DMode
+                    map?.let { currentMap ->
+                        val camera = currentMap.cameraPosition
+                        camera.target?.let { target ->
+                            currentMap.animateCamera(
+                                CameraUpdateFactory.newCameraPosition(
+                                    CameraPosition.Builder()
+                                        .target(target)
+                                        .zoom(camera.zoom)
+                                        .bearing(camera.bearing)
+                                        .tilt(if (is3DMode) 55.0 else 0.0)
+                                        .build()
+                                ),
+                                650
+                            )
+                        }
+                    }
+                }
+
                 MapControlButton("◎", "Center on my phone", isDark) {
                     if (localLatitude != null && localLongitude != null) {
                         map?.animateCamera(
