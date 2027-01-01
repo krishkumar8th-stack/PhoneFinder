@@ -83,7 +83,7 @@ fun LostPhoneStatusScreen(
     val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
     var email by remember { mutableStateOf("") }
     var securityCode by remember { mutableStateOf("") }
-    var selectedDeviceId by remember(result) { mutableStateOf("") }
+    var selectedDeviceId by remember { mutableStateOf("") }
 
     val devices = result?.optJSONArray("devices") ?: JSONArray()
     val selectedDevice = remember(result, selectedDeviceId) {
