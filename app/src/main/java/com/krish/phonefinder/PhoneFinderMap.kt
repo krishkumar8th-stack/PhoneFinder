@@ -487,15 +487,8 @@ fun PhoneFinderMap(
                 }
             }
 
-            if (liveRoutePoints.size >= 2) {
-                historyPolyline = currentMap.addPolyline(
-                    PolylineOptions()
-                        .addAll(liveRoutePoints)
-                        .color(AndroidColor.rgb(40, 125, 245))
-                        .width(5f)
-                        .alpha(0.9f)
-                )
-            }
+            // Do not draw a historical trail on the general Map tab yet.
+            // A continuous route will be added with the verified live-tracking feed.
             val latestHistoryPoint = orderedHistory.lastOrNull()
             val latestSourceLabel = when (latestHistoryPoint?.source) {
                 "LIVE" -> "Direct GPS from Lost Phone"
@@ -930,8 +923,8 @@ fun PhoneFinderMap(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "━ GPS movement path",
-                    color = Color(0xFF287DF5),
+                    "● Live GPS only",
+                    color = Color(0xFF80BFFF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
