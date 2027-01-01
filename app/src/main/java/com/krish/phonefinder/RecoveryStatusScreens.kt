@@ -83,10 +83,21 @@ fun LostPhoneStatusScreen(
     val muted = if (isDark) Color(0xFFA3B1C8) else Color(0xFF69778D)
     var email by remember { mutableStateOf("") }
     var securityCode by remember { mutableStateOf("") }
+    var selectedDeviceId by remember(result) { mutableStateOf("") }
 
-    val points = remember(result) {
+    val devices = result?.optJSONArray("devices") ?: JSONArray()
+    val selectedDevice = remember(result, selectedDeviceId) {
+        (0 until devices.length()).mapNotNull { devices.optJSONObject(it) }
+            .firstOrNull { it.optString("deviceId") == selectedDeviceId }
+            ?: (0 until devices.length()).mapNotNull { devices.optJSONObject(it) }
+                .firstOrNull { it.optBoolean("lostModeActive") }
+            ?: devices.optJSONObject(0)
+    }
+    val selectedLostModeActive = selectedDevice?.optBoolean("lostModeActive") == true
+
+    val points = remember(result, selectedDeviceId) {
         val all = mutableListOf<PhoneFinderMapPoint>()
-        val locations = result?.optJSONArray("locations") ?: JSONArray()
+        val locations = selectedDevice?.optJSONArray("locations") ?: JSONArray()
         for (i in 0 until locations.length()) {
             val item = locations.optJSONObject(i) ?: continue
             val lat = item.optDouble("latitude", Double.NaN)
@@ -94,7 +105,7 @@ fun LostPhoneStatusScreen(
             val time = parseStatusTime(item.optString("recordedAt"))
             if (lat.isFinite() && lon.isFinite() && time > 0L) all.add(PhoneFinderMapPoint(lat, lon, time, "LIVE"))
         }
-        val sightings = result?.optJSONArray("sightings") ?: JSONArray()
+        val sightings = selectedDevice?.optJSONArray("sightings") ?: JSONArray()
         for (i in 0 until sightings.length()) {
             val item = sightings.optJSONObject(i) ?: continue
             val lat = item.optDouble("latitude", Double.NaN)
@@ -105,8 +116,6 @@ fun LostPhoneStatusScreen(
         }
         all.distinctBy { "${it.source}:${it.timestamp}:${it.latitude}:${it.longitude}" }.sortedBy { it.timestamp }.takeLast(200)
     }
-    // Prefer the lost phone's own GPS whenever it has checked in recently.
-    // Relay coordinates are only a fallback because they mark the finder phone.
     val latestLivePoint = points.lastOrNull { it.source == "LIVE" }
     val latestRelayPoint = points.lastOrNull { it.source == "RELAY" }
     val livePointIsFresh = latestLivePoint != null &&
@@ -115,7 +124,7 @@ fun LostPhoneStatusScreen(
 
     Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("Lost Phone Status", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Check all phones registered to an account using its email and security code.", color = muted, fontSize = 12.sp)
+        Text("Enter the account email and security code to see its registered phones.", color = muted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = email, onValueChange = { email = it.trim().take(254) }, label = { Text("Account email address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -127,40 +136,58 @@ fun LostPhoneStatusScreen(
         }
         if (!message.isNullOrBlank()) Text(message, color = Color(0xFF75A7FF), fontSize = 12.sp)
         if (result != null) {
-            val phone = result.optJSONObject("device")
-            Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(phone?.optString("deviceName", "Lost phone") ?: "Lost phone", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Account email: ${result.optJSONObject("account")?.optString("email").orEmpty()}", color = muted, fontSize = 11.sp)
-                    Text("Registered phones: ${result.optInt("deviceCount", 1)}", color = muted, fontSize = 11.sp)
-                    Text(if (result.optBoolean("lostModeActive")) "Lost Mode: ACTIVE" else "Lost Mode: Not currently active", color = if (result.optBoolean("lostModeActive")) Color(0xFF45D6A5) else muted, fontWeight = FontWeight.SemiBold)
-                    Text("Direct GPS points: ${result.optJSONArray("locations")?.length() ?: 0}", color = muted, fontSize = 12.sp)
-                    Text("Community Relay sightings: ${result.optJSONArray("sightings")?.length() ?: 0}", color = muted, fontSize = 12.sp)
-                    Text(
-                        if (livePointIsFresh) "● LIVE • Direct GPS received within 30 seconds"
-                        else if (latestRelayPoint != null) "● LAST SEEN • Community Relay (approximate)"
-                        else "Waiting for the lost phone's first GPS update",
-                        color = if (livePointIsFresh) Color(0xFF45D6A5) else Color(0xFFFFB86B),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+            Text("Select a registered phone", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (devices.length() == 0) {
+                Text("No registered phones found for this account.", color = muted, fontSize = 12.sp)
+            }
+            for (index in 0 until devices.length()) {
+                val device = devices.optJSONObject(index) ?: continue
+                val id = device.optString("deviceId")
+                val active = device.optBoolean("lostModeActive")
+                OutlinedButton(
+                    onClick = { selectedDeviceId = id },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (selectedDevice?.optString("deviceId") == id) Color(0xFF45D6A5) else ink
                     )
+                ) {
+                    Text("${device.optString("deviceName", "Registered phone")}  •  ${if (active) "LOST MODE ON" else "Lost Mode OFF"}")
                 }
             }
-            if (points.isNotEmpty() || (localLatitude != null && localLongitude != null)) {
-                Text("Location map & history", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                PhoneFinderMap(
-                    localLatitude = localLatitude,
-                    localLongitude = localLongitude,
-                    remoteLatitude = latestPhonePoint?.latitude,
-                    remoteLongitude = latestPhonePoint?.longitude,
-                    locationHistory = points,
-                    isTracking = result.optBoolean("lostModeActive"),
-                    isDark = isDark,
-                    modifier = Modifier.fillMaxWidth().height(360.dp)
-                )
-                Text("LIVE = direct GPS from the lost phone. RELAY = approximate location of a finder phone when it detected the signal, not the exact lost-phone location.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
-            } else {
-                Text("Waiting for GPS permission or a location fix on this tracking phone. The map will appear as soon as a location is available.", color = muted, fontSize = 12.sp)
+            if (selectedDevice != null) {
+                Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(selectedDevice.optString("deviceName", "Lost phone"), color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("Account email: ${result.optJSONObject("account")?.optString("email").orEmpty()}", color = muted, fontSize = 11.sp)
+                        Text(if (selectedLostModeActive) "Lost Mode: ACTIVE" else "Lost Mode: OFF", color = if (selectedLostModeActive) Color(0xFF45D6A5) else muted, fontWeight = FontWeight.SemiBold)
+                        Text("Direct GPS points: ${selectedDevice.optJSONArray("locations")?.length() ?: 0}", color = muted, fontSize = 12.sp)
+                        Text("Community Relay sightings: ${selectedDevice.optJSONArray("sightings")?.length() ?: 0}", color = muted, fontSize = 12.sp)
+                        Text(
+                            if (livePointIsFresh) "● LIVE • Direct GPS received within 30 seconds"
+                            else if (latestRelayPoint != null) "● LAST SEEN • Community Relay (approximate)"
+                            else "Waiting for the phone's first GPS update",
+                            color = if (livePointIsFresh) Color(0xFF45D6A5) else Color(0xFFFFB86B),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                if (points.isNotEmpty() || (localLatitude != null && localLongitude != null)) {
+                    Text("Location map & history", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    PhoneFinderMap(
+                        localLatitude = localLatitude,
+                        localLongitude = localLongitude,
+                        remoteLatitude = latestPhonePoint?.latitude,
+                        remoteLongitude = latestPhonePoint?.longitude,
+                        locationHistory = points,
+                        isTracking = selectedLostModeActive,
+                        isDark = isDark,
+                        modifier = Modifier.fillMaxWidth().height(360.dp)
+                    )
+                    Text("LIVE = direct GPS from the selected phone. RELAY = approximate finder-phone location, not the exact lost-phone location.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
+                } else {
+                    Text("Waiting for a GPS fix from this phone. The map appears when a location is available.", color = muted, fontSize = 12.sp)
+                }
             }
         }
     }
