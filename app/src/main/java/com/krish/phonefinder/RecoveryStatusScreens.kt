@@ -110,7 +110,7 @@ fun LostPhoneStatusScreen(
     val latestLivePoint = points.lastOrNull { it.source == "LIVE" }
     val latestRelayPoint = points.lastOrNull { it.source == "RELAY" }
     val livePointIsFresh = latestLivePoint != null &&
-        System.currentTimeMillis() - latestLivePoint.timestamp <= 90_000L
+        System.currentTimeMillis() - latestLivePoint.timestamp <= 30_000L
     val latestPhonePoint = if (livePointIsFresh) latestLivePoint else latestRelayPoint
 
     Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -137,7 +137,7 @@ fun LostPhoneStatusScreen(
                     Text("Direct GPS points: ${result.optJSONArray("locations")?.length() ?: 0}", color = muted, fontSize = 12.sp)
                     Text("Community Relay sightings: ${result.optJSONArray("sightings")?.length() ?: 0}", color = muted, fontSize = 12.sp)
                     Text(
-                        if (livePointIsFresh) "● LIVE • Direct GPS updating"
+                        if (livePointIsFresh) "● LIVE • Direct GPS received within 30 seconds"
                         else if (latestRelayPoint != null) "● LAST SEEN • Community Relay (approximate)"
                         else "Waiting for the lost phone's first GPS update",
                         color = if (livePointIsFresh) Color(0xFF45D6A5) else Color(0xFFFFB86B),
