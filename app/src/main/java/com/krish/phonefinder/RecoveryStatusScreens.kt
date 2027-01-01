@@ -105,6 +105,13 @@ fun LostPhoneStatusScreen(
         }
         all.distinctBy { "${it.source}:${it.timestamp}:${it.latitude}:${it.longitude}" }.sortedBy { it.timestamp }.takeLast(200)
     }
+    // Prefer the lost phone's own GPS whenever it has checked in recently.
+    // Relay coordinates are only a fallback because they mark the finder phone.
+    val latestLivePoint = points.lastOrNull { it.source == "LIVE" }
+    val latestRelayPoint = points.lastOrNull { it.source == "RELAY" }
+    val livePointIsFresh = latestLivePoint != null &&
+        System.currentTimeMillis() - latestLivePoint.timestamp <= 90_000L
+    val latestPhonePoint = if (livePointIsFresh) latestLivePoint else latestRelayPoint
 
     Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("Lost Phone Status", color = ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -129,6 +136,14 @@ fun LostPhoneStatusScreen(
                     Text(if (result.optBoolean("lostModeActive")) "Lost Mode: ACTIVE" else "Lost Mode: Not currently active", color = if (result.optBoolean("lostModeActive")) Color(0xFF45D6A5) else muted, fontWeight = FontWeight.SemiBold)
                     Text("Direct GPS points: ${result.optJSONArray("locations")?.length() ?: 0}", color = muted, fontSize = 12.sp)
                     Text("Community Relay sightings: ${result.optJSONArray("sightings")?.length() ?: 0}", color = muted, fontSize = 12.sp)
+                    Text(
+                        if (livePointIsFresh) "● LIVE • Direct GPS updating"
+                        else if (latestRelayPoint != null) "● LAST SEEN • Community Relay (approximate)"
+                        else "Waiting for the lost phone's first GPS update",
+                        color = if (livePointIsFresh) Color(0xFF45D6A5) else Color(0xFFFFB86B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
             if (points.isNotEmpty() || (localLatitude != null && localLongitude != null)) {
@@ -136,8 +151,8 @@ fun LostPhoneStatusScreen(
                 PhoneFinderMap(
                     localLatitude = localLatitude,
                     localLongitude = localLongitude,
-                    remoteLatitude = points.lastOrNull()?.latitude,
-                    remoteLongitude = points.lastOrNull()?.longitude,
+                    remoteLatitude = latestPhonePoint?.latitude,
+                    remoteLongitude = latestPhonePoint?.longitude,
                     locationHistory = points,
                     isTracking = result.optBoolean("lostModeActive"),
                     isDark = isDark,
