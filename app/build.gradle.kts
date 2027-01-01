@@ -19,6 +19,8 @@ android {
         versionName = "1.0"
         val apiBaseUrl = providers.gradleProperty("PHONE_FINDER_API_BASE_URL").orElse("").get()
         buildConfigField("String", "PHONE_FINDER_API_BASE_URL", "\"$apiBaseUrl\"")
+        val mapTilerApiKey = providers.gradleProperty("MAPTILER_API_KEY").orElse("").get()
+        buildConfigField("String", "MAPTILER_API_KEY", "\"$mapTilerApiKey\"")
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
     }
