@@ -49,9 +49,6 @@ import org.maplibre.android.maps.MapView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private fun createPhoneMarkerIcon(context: Context, color: Int): Icon {
     val bitmap = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888)
@@ -284,7 +281,6 @@ fun PhoneFinderMap(
     var remoteMarker by remember { mutableStateOf<Marker?>(null) }
     var combinedMarker by remember { mutableStateOf<Marker?>(null) }
     var historyPolyline by remember { mutableStateOf<Polyline?>(null) }
-    var historyMarkers by remember { mutableStateOf<List<Marker>>(emptyList()) }
     var remoteCameraAdjusted by remember { mutableStateOf(false) }
     var searchMarker by remember { mutableStateOf<Marker?>(null) }
 
@@ -467,8 +463,6 @@ fun PhoneFinderMap(
             // Community Relay sightings are finder-phone detection locations, not
             // a continuous route travelled by the lost phone. Never connect them
             // with a polyline or render every repeated sighting as a map pin.
-            historyMarkers.forEach { currentMap.removeMarker(it) }
-            historyMarkers = emptyList()
 
             // Draw movement only from direct GPS samples uploaded by the lost phone.
             // Ignore tiny GPS jitter so the path does not become a dense zig-zag.
@@ -936,8 +930,8 @@ fun PhoneFinderMap(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "━ Path",
-                    color = Color(0xFFFFB347),
+                    "━ GPS movement path",
+                    color = Color(0xFF287DF5),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
