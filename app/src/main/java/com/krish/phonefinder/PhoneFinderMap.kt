@@ -47,6 +47,10 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -433,7 +437,46 @@ fun PhoneFinderMap(
                         // Use the previously tested Liberty vector style as the default.
                         // It keeps street labels sharp and supports the existing 3D building view.
                         // Satellite imagery was too soft at street level in the current hybrid style.
-                        mapLibreMap.setStyle("https://tiles.openfreemap.org/styles/liberty") {
+                        mapLibreMap.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                            // Liberty already renders mapped buildings with known heights.
+                            // Add a fallback extrusion only for building footprints whose
+                            // height metadata is missing, so they are not left completely flat.
+                            try {
+                                if (style.getSource("openmaptiles") != null &&
+                                    style.getLayer("phonefinder-building-fallback-3d") == null
+                                ) {
+                                    val fallbackBuildings = FillExtrusionLayer(
+                                        "phonefinder-building-fallback-3d",
+                                        "openmaptiles"
+                                    )
+                                    fallbackBuildings.sourceLayer = "building"
+                                    fallbackBuildings.setFilter(
+                                        Expression.not(Expression.has("render_height"))
+                                    )
+                                    fallbackBuildings.minZoom = 15f
+                                    fallbackBuildings.setProperties(
+                                        PropertyFactory.fillExtrusionColor("#B8B8B8"),
+                                        PropertyFactory.fillExtrusionHeight(8f),
+                                        PropertyFactory.fillExtrusionBase(0f),
+                                        PropertyFactory.fillExtrusionOpacity(0.78f),
+                                        PropertyFactory.visibility(Property.NONE)
+                                    )
+
+                                    val labelLayerId = style.layers
+                                        .firstOrNull {
+                                            it is org.maplibre.android.style.layers.SymbolLayer &&
+                                                it.textField != null
+                                        }?.id
+
+                                    if (labelLayerId != null) {
+                                        style.addLayerBelow(fallbackBuildings, labelLayerId)
+                                    } else {
+                                        style.addLayer(fallbackBuildings)
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                Log.e("PhoneFinderMap", "Could not add fallback 3D buildings", error)
+                            }
                             styleLoaded = true
                         }
                     }
@@ -873,6 +916,11 @@ fun PhoneFinderMap(
                 MapControlButton(if (is3DMode) "2D" else "3D", "Toggle 3D building view", isDark) {
                     is3DMode = !is3DMode
                     map?.let { currentMap ->
+                        currentMap.style?.getLayer("phonefinder-building-fallback-3d")?.setProperties(
+                            PropertyFactory.visibility(
+                                if (is3DMode) Property.VISIBLE else Property.NONE
+                            )
+                        )
                         val camera = currentMap.cameraPosition
                         camera.target?.let { target ->
                             currentMap.animateCamera(
