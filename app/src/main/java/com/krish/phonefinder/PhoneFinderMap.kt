@@ -430,14 +430,10 @@ fun PhoneFinderMap(
                 view.getMapAsync { mapLibreMap ->
                     if (map == null) {
                         map = mapLibreMap
-                        val mapTilerKey = BuildConfig.MAPTILER_API_KEY.trim()
-                        val mapStyleUrl = if (mapTilerKey.isNotEmpty()) {
-                            "https://api.maptiler.com/maps/hybrid-v4/style.json?key=$mapTilerKey"
-                        } else {
-                            // Keep the no-key OpenFreeMap fallback for local builds without a MapTiler key.
-                            "https://tiles.openfreemap.org/styles/liberty"
-                        }
-                        mapLibreMap.setStyle(mapStyleUrl) {
+                        // Use the previously tested Liberty vector style as the default.
+                        // It keeps street labels sharp and supports the existing 3D building view.
+                        // Satellite imagery was too soft at street level in the current hybrid style.
+                        mapLibreMap.setStyle("https://tiles.openfreemap.org/styles/liberty") {
                             styleLoaded = true
                         }
                     }
