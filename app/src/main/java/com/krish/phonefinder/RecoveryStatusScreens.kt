@@ -169,6 +169,7 @@ fun LostPhoneStatusScreen(
                         Text(
                             if (livePointIsFresh) "● LIVE • Direct GPS received within 30 seconds"
                             else if (latestRelayPoint != null) "● LAST SEEN • Community Relay (approximate)"
+                            else if ((selectedDevice.optJSONArray("locations")?.length() ?: 0) > 0) "No recent GPS update • last location is older than 30 seconds"
                             else "Waiting for the phone's first GPS update",
                             color = if (livePointIsFresh) Color(0xFF45D6A5) else Color(0xFFFFB86B),
                             fontSize = 12.sp,
