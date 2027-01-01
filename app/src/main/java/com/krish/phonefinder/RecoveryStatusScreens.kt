@@ -3,6 +3,7 @@ package com.krish.phonefinder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -13,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -84,6 +87,7 @@ fun LostPhoneStatusScreen(
     var email by remember { mutableStateOf("") }
     var securityCode by remember { mutableStateOf("") }
     var selectedDeviceId by remember { mutableStateOf("") }
+    var showFullScreenMap by remember { mutableStateOf(false) }
 
     val devices = result?.optJSONArray("devices") ?: JSONArray()
     val selectedDevice = remember(result, selectedDeviceId) {
@@ -174,6 +178,12 @@ fun LostPhoneStatusScreen(
                 }
                 if (points.isNotEmpty() || (localLatitude != null && localLongitude != null)) {
                     Text("Location map & history", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = { showFullScreenMap = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⛶ Open Full Screen Map")
+                    }
                     PhoneFinderMap(
                         localLatitude = localLatitude,
                         localLongitude = localLongitude,
@@ -187,6 +197,70 @@ fun LostPhoneStatusScreen(
                     Text("LIVE = direct GPS from the selected phone. RELAY = approximate finder-phone location, not the exact lost-phone location.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
                 } else {
                     Text("Waiting for a GPS fix from this phone. The map appears when a location is available.", color = muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    if (showFullScreenMap && selectedDevice != null) {
+        Dialog(
+            onDismissRequest = { showFullScreenMap = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = bg
+            ) {
+                Column(Modifier.fillMaxSize().padding(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Text("Live location map", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showFullScreenMap = false }) { Text("Close") }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (index in 0 until devices.length()) {
+                            val device = devices.optJSONObject(index) ?: continue
+                            val id = device.optString("deviceId")
+                            FilterChip(
+                                selected = selectedDevice.optString("deviceId") == id,
+                                onClick = { selectedDeviceId = id },
+                                label = {
+                                    Text(
+                                        device.optString("deviceName", "Phone") +
+                                            if (device.optBoolean("lostModeActive")) " • ON" else " • OFF"
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (selectedLostModeActive) "LOST MODE ACTIVE • Direct GPS tracking"
+                        else "LOST MODE OFF • Live GPS upload is not active",
+                        color = if (selectedLostModeActive) Color(0xFF45D6A5) else Color(0xFFFFB86B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PhoneFinderMap(
+                        localLatitude = localLatitude,
+                        localLongitude = localLongitude,
+                        remoteLatitude = latestPhonePoint?.latitude,
+                        remoteLongitude = latestPhonePoint?.longitude,
+                        locationHistory = points,
+                        isTracking = selectedLostModeActive,
+                        isDark = isDark,
+                        modifier = Modifier.fillMaxWidth().weight(1f)
+                    )
                 }
             }
         }
