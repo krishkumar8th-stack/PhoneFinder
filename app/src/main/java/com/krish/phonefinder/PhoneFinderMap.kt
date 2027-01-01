@@ -51,6 +51,8 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.sources.RasterSource
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -301,6 +303,7 @@ fun PhoneFinderMap(
 
     var cameraInitialized by remember { mutableStateOf(false) }
     var is3DMode by remember { mutableStateOf(false) }
+    var isSatelliteMode by remember { mutableStateOf(false) }
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<PlaceResult>>(emptyList()) }
@@ -438,43 +441,78 @@ fun PhoneFinderMap(
                         // It keeps street labels sharp and supports the existing 3D building view.
                         // Satellite imagery was too soft at street level in the current hybrid style.
                         mapLibreMap.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                            // Liberty already renders mapped buildings with known heights.
-                            // Add a fallback extrusion only for building footprints whose
-                            // height metadata is missing, so they are not left completely flat.
                             try {
-                                if (style.getSource("openmaptiles") != null &&
-                                    style.getLayer("phonefinder-building-fallback-3d") == null
+                                val mapTilerKey = BuildConfig.MAPTILER_API_KEY.trim()
+                                val labelLayerId = style.layers
+                                    .firstOrNull {
+                                        it is org.maplibre.android.style.layers.SymbolLayer
+                                    }?.id
+
+                                // Optional satellite imagery is an overlay on the existing
+                                // street style, so labels, phone markers and tracking stay intact.
+                                if (mapTilerKey.isNotEmpty() &&
+                                    style.getSource("phonefinder-satellite-source") == null
                                 ) {
-                                    val fallbackBuildings = FillExtrusionLayer(
-                                        "phonefinder-building-fallback-3d",
-                                        "openmaptiles"
+                                    style.addSource(
+                                        RasterSource(
+                                            "phonefinder-satellite-source",
+                                            "https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=$mapTilerKey",
+                                            256
+                                        )
                                     )
-                                    fallbackBuildings.sourceLayer = "building"
-                                    fallbackBuildings.setFilter(
-                                        Expression.not(Expression.has("render_height"))
+                                    val satelliteLayer = RasterLayer(
+                                        "phonefinder-satellite-layer",
+                                        "phonefinder-satellite-source"
                                     )
-                                    fallbackBuildings.minZoom = 15f
-                                    fallbackBuildings.setProperties(
-                                        PropertyFactory.fillExtrusionColor(AndroidColor.LTGRAY),
-                                        PropertyFactory.fillExtrusionHeight(8f),
-                                        PropertyFactory.fillExtrusionBase(0f),
-                                        PropertyFactory.fillExtrusionOpacity(0.78f),
+                                    satelliteLayer.setProperties(
+                                        PropertyFactory.rasterOpacity(1f),
+                                        PropertyFactory.rasterResampling("nearest"),
                                         PropertyFactory.visibility(Property.NONE)
                                     )
-
-                                    val labelLayerId = style.layers
-                                        .firstOrNull {
-                                            it is org.maplibre.android.style.layers.SymbolLayer
-                                        }?.id
-
                                     if (labelLayerId != null) {
-                                        style.addLayerBelow(fallbackBuildings, labelLayerId)
+                                        style.addLayerBelow(satelliteLayer, labelLayerId)
                                     } else {
-                                        style.addLayer(fallbackBuildings)
+                                        style.addLayer(satelliteLayer)
+                                    }
+                                }
+
+                                // Liberty provides building footprints with real OSM heights.
+                                // Extrude only features with real height metadata; do not invent
+                                // a uniform height for buildings whose data is unknown.
+                                if (style.getSource("openmaptiles") != null &&
+                                    style.getLayer("phonefinder-buildings-3d") == null
+                                ) {
+                                    val buildings3d = FillExtrusionLayer(
+                                        "phonefinder-buildings-3d",
+                                        "openmaptiles"
+                                    )
+                                    buildings3d.sourceLayer = "building"
+                                    buildings3d.setFilter(
+                                        Expression.all(
+                                            Expression.has("render_height"),
+                                            Expression.has("render_min_height")
+                                        )
+                                    )
+                                    buildings3d.minZoom = 15f
+                                    buildings3d.setProperties(
+                                        PropertyFactory.fillExtrusionColor("#c9d1d9"),
+                                        PropertyFactory.fillExtrusionHeight(
+                                            Expression.get("render_height")
+                                        ),
+                                        PropertyFactory.fillExtrusionBase(
+                                            Expression.get("render_min_height")
+                                        ),
+                                        PropertyFactory.fillExtrusionOpacity(0.92f),
+                                        PropertyFactory.visibility(Property.NONE)
+                                    )
+                                    if (labelLayerId != null) {
+                                        style.addLayerBelow(buildings3d, labelLayerId)
+                                    } else {
+                                        style.addLayer(buildings3d)
                                     }
                                 }
                             } catch (error: Exception) {
-                                Log.e("PhoneFinderMap", "Could not add fallback 3D buildings", error)
+                                Log.e("PhoneFinderMap", "Could not configure enhanced map layers", error)
                             }
                             styleLoaded = true
                         }
@@ -912,10 +950,10 @@ fun PhoneFinderMap(
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MapControlButton(if (is3DMode) "2D" else "3D", "Toggle 3D building view", isDark) {
+                MapControlButton(if (is3DMode) "2D" else "3D", "Toggle real 3D building view", isDark) {
                     is3DMode = !is3DMode
                     map?.let { currentMap ->
-                        currentMap.style?.getLayer("phonefinder-building-fallback-3d")?.setProperties(
+                        currentMap.style?.getLayer("phonefinder-buildings-3d")?.setProperties(
                             PropertyFactory.visibility(
                                 if (is3DMode) Property.VISIBLE else Property.NONE
                             )
@@ -926,14 +964,29 @@ fun PhoneFinderMap(
                                 CameraUpdateFactory.newCameraPosition(
                                     CameraPosition.Builder()
                                         .target(target)
-                                        .zoom(camera.zoom)
+                                        .zoom(maxOf(camera.zoom, 15.5))
                                         .bearing(camera.bearing)
-                                        .tilt(if (is3DMode) 55.0 else 0.0)
+                                        .tilt(if (is3DMode) 58.0 else 0.0)
                                         .build()
                                 ),
                                 650
                             )
                         }
+                    }
+                }
+
+                MapControlButton(if (isSatelliteMode) "MAP" else "SAT", "Switch street and satellite map", isDark) {
+                    val currentMap = map
+                    val satelliteLayer = currentMap?.style?.getLayer("phonefinder-satellite-layer")
+                    if (satelliteLayer != null) {
+                        isSatelliteMode = !isSatelliteMode
+                        satelliteLayer.setProperties(
+                            PropertyFactory.visibility(
+                                if (isSatelliteMode) Property.VISIBLE else Property.NONE
+                            )
+                        )
+                    } else {
+                        Log.w("PhoneFinderMap", "Satellite layer unavailable; check MapTiler API key")
                     }
                 }
 
