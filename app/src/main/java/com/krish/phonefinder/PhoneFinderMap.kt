@@ -455,7 +455,7 @@ fun PhoneFinderMap(
                                     )
                                     fallbackBuildings.minZoom = 15f
                                     fallbackBuildings.setProperties(
-                                        PropertyFactory.fillExtrusionColor("#B8B8B8"),
+                                        PropertyFactory.fillExtrusionColor(AndroidColor.LTGRAY),
                                         PropertyFactory.fillExtrusionHeight(8f),
                                         PropertyFactory.fillExtrusionBase(0f),
                                         PropertyFactory.fillExtrusionOpacity(0.78f),
@@ -464,8 +464,7 @@ fun PhoneFinderMap(
 
                                     val labelLayerId = style.layers
                                         .firstOrNull {
-                                            it is org.maplibre.android.style.layers.SymbolLayer &&
-                                                it.textField != null
+                                            it is org.maplibre.android.style.layers.SymbolLayer
                                         }?.id
 
                                     if (labelLayerId != null) {
