@@ -614,17 +614,20 @@ fun PhoneFinderMap(
                 remoteCameraAdjusted = true
             }
 
-            if (
-                isTracking &&
-                localLatitude != null &&
-                localLongitude != null
-            ) {
-                currentMap.animateCamera(
-                    CameraUpdateFactory.newLatLng(
-                        LatLng(localLatitude, localLongitude)
-                    ),
-                    800
-                )
+            if (isTracking) {
+                // During recovery, follow the lost phone's live marker first.
+                // If no remote fix exists yet, keep the tracker phone in view.
+                val followTarget = when {
+                    hasRemote -> LatLng(remoteLatitude!!, remoteLongitude!!)
+                    hasLocal -> LatLng(localLatitude!!, localLongitude!!)
+                    else -> null
+                }
+                followTarget?.let { target ->
+                    currentMap.animateCamera(
+                        CameraUpdateFactory.newLatLng(target),
+                        650
+                    )
+                }
             }
         }
 
